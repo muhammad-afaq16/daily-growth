@@ -1,0 +1,9 @@
+import AnalyticsPage from "@/app/analytics/page";
+
+export default function AnalyticsFeature() {
+  return (
+    <>
+      <AnalyticsPage />
+    </>
+  );
+}
