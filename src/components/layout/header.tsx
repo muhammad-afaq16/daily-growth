@@ -12,14 +12,18 @@ const pageTitles: Record<string, string> = {
   "/settings": "Settings",
 };
 
-export function Header() {
+interface HeaderProps {
+  onMenuClick: () => void;
+}
+
+export function Header({ onMenuClick }: HeaderProps) {
   const pathname = usePathname();
   const title = pageTitles[pathname] ?? "Dashboard";
 
   return (
     <header className="flex h-16 items-center justify-between border-b px-4 md:px-6">
       <div className="flex items-center gap-3">
-        <button className="md:hidden">
+        <button className="md:hidden" onClick={onMenuClick}>
           <Menu size={22} />
         </button>
 
