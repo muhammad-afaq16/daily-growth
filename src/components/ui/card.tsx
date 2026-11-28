@@ -35,14 +35,15 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 /**
  * Use `as="h2"` / `as="h3"` so card titles appear in the page's heading
- * outline (screen-reader users navigate by headings). Defaults to a div for
- * decorative or nested uses.
+ * outline (screen-reader users navigate by headings), or `as="h1"` when the
+ * card is the whole page (sign-in screens). Defaults to a div for decorative
+ * or nested uses.
  */
 function CardTitle({
   className,
   as: Component = "div",
   ...props
-}: React.ComponentProps<"div"> & { as?: "div" | "h2" | "h3" }) {
+}: React.ComponentProps<"div"> & { as?: "div" | "h1" | "h2" | "h3" }) {
   return (
     <Component
       data-slot="card-title"

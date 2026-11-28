@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/layout/app-shell";
 import { ServiceWorkerManager } from "@/components/service-worker";
 import { ThemeSync } from "@/hooks/use-theme";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -50,7 +49,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <ThemeSync />
-        <AppShell>{children}</AppShell>
+        {/* (app)/layout adds the sign-in gate + navigation; (auth)/layout the sign-in screens. */}
+        {children}
         <ServiceWorkerManager />
       </body>
     </html>

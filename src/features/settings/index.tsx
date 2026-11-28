@@ -1,6 +1,7 @@
 "use client";
 
 import { Section } from "@/components/layout/page";
+import { Account } from "./account";
 import { DataSection } from "./data-section";
 import { Preferences } from "./preferences";
 import { QuestionBank } from "./question-bank";
@@ -20,6 +21,9 @@ export default function SettingsFeature() {
       </Section>
       <Section id="data" title="Data & backup" description="Everything is stored privately in this browser.">
         <DataSection />
+      </Section>
+      <Section id="account" title="Account" description="Your sign-in details for this app.">
+        <Account />
       </Section>
     </div>
   );
