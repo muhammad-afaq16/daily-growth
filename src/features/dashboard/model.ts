@@ -19,6 +19,7 @@ import {
 } from "@/lib/dates";
 import {
   averageOf,
+  findExtremes,
   mostMissed,
   pointChange,
   scoreOf,
@@ -198,12 +199,8 @@ export function buildDashboard(input: DashboardInput): DashboardModel {
 
 /** Labels the best and worst category, only when there's a real difference. */
 function markExtremes(trends: CategoryTrend[]) {
-  const scored = trends.filter((t) => t.score !== null);
-  if (scored.length < 2) return;
-  const sorted = [...scored].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-  if (best.score === worst.score) return;
-  best.highlight = "strongest";
-  worst.highlight = "weakest";
+  const extremes = findExtremes(trends, (t) => t.score);
+  if (!extremes) return;
+  extremes.best.highlight = "strongest";
+  extremes.worst.highlight = "weakest";
 }

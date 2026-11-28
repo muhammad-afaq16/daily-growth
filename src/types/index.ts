@@ -105,6 +105,8 @@ export interface AppSettings {
   weekStartsOn: Day;
   /** Version of the built-in question bank that was seeded, if any. */
   questionBankVersion: number | null;
+  /** When a backup was last exported (to remind about backups). */
+  lastExportedAt: Timestamp | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

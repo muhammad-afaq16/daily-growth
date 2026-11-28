@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { summarizeDay } from "@/lib/scoring";
 import { db } from "./index";
-import { addCategory, setCategoryArchived } from "./categories";
+import { addCategory, deleteCategory, getCategories, moveCategory, setCategoryArchived } from "./categories";
 import { getDayRecord } from "./days";
-import { addQuestion, deleteQuestion, getActiveChecklist, getQuestionBank, updateQuestion } from "./questions";
+import { addQuestion, deleteQuestion, getActiveChecklist, getQuestionBank, moveQuestion, updateQuestion } from "./questions";
 import type { Reflection } from "@/types";
 import { REFLECTION_PROMPTS } from "@/lib/reflection-prompts";
 import {
@@ -16,7 +16,7 @@ import {
 import { getChecklistForDate } from "./checklist";
 import { getFirstRecordedDate } from "./history";
 import { clearAnswer, getResponsesForDate, recordAnswer } from "./responses";
-import { getLogicalToday, getSettings, updateSettings } from "./settings";
+import { getLogicalToday, getSettings, markExported, updateSettings } from "./settings";
 
 /** Saturday 28 Nov 2026, 10 PM local. */
 const NIGHT = new Date(2026, 10, 28, 22, 0);
@@ -194,6 +194,54 @@ describe("question bank changes", () => {
     await recordAnswer(TODAY, "deen-salah-01", "yes");
     await saveReflection("2026-11-20", { ...emptyReflectionFields(), gratitude: "x" });
     expect(await getFirstRecordedDate()).toBe("2026-11-20");
+  });
+
+  it("reorders categories and questions, ignoring moves past the ends", async () => {
+    await moveCategory("haya-character", -1);
+    await moveCategory("deen-salah", -1); // deen is now 2nd → back to 1st
+    await moveCategory("deen-salah", -1); // no-op at the top
+    const order = (await getCategories()).map((c) => c.id);
+    expect(order.slice(0, 2)).toEqual(["deen-salah", "haya-character"]);
+    expect((await getCategories()).map((c) => c.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+
+    await moveQuestion("deen-salah-02", -1);
+    await moveQuestion("deen-salah-01", 1); // was moved to 2nd → now 3rd
+    const deen = (await getQuestionBank()).questions
+      .filter((q) => q.categoryId === "deen-salah")
+      .sort((a, b) => a.order - b.order)
+      .map((q) => q.id);
+    expect(deen.slice(0, 3)).toEqual(["deen-salah-02", "deen-salah-03", "deen-salah-01"]);
+    await moveQuestion("deen-salah-02", -1); // no-op at the top
+    expect((await db.questions.get("deen-salah-02"))?.order).toBe(1);
+  });
+
+  it("moving a question to another category puts it last there", async () => {
+    await updateQuestion("deen-salah-01", { categoryId: "health" });
+    expect(await db.questions.get("deen-salah-01")).toMatchObject({ categoryId: "health", order: 9 });
+    await expect(updateQuestion("deen-salah-01", { categoryId: "nope" })).rejects.toThrow(/Category not found/);
+  });
+
+  it("deletes only empty categories", async () => {
+    await expect(deleteCategory("health")).rejects.toThrow(/still has 8 questions/);
+    const empty = await addCategory("Empty");
+    await deleteCategory(empty.id);
+    expect(await db.categories.get(empty.id)).toBeUndefined();
+
+    // Soft-deleted questions don't block deletion.
+    const temp = await addCategory("Temp");
+    const q = await addQuestion(temp.id, "Temporary?");
+    await deleteQuestion(q.id);
+    await deleteCategory(temp.id);
+    expect(await db.categories.get(temp.id)).toBeUndefined();
+  });
+
+  it("records the last export and validates week start", async () => {
+    expect((await getSettings()).lastExportedAt).toBeNull();
+    await markExported(1234);
+    expect((await getSettings()).lastExportedAt).toBe(1234);
+    await expect(updateSettings({ weekStartsOn: 9 as never })).rejects.toThrow(RangeError);
+    await updateSettings({ weekStartsOn: 0 });
+    expect((await getSettings()).weekStartsOn).toBe(0);
   });
 
   it("adds categories and questions with validation and per-category order", async () => {

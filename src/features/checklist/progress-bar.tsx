@@ -9,7 +9,7 @@ import { SaveIndicator } from "@/components/save-indicator";
 import { StickyBar } from "@/components/sticky-bar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import type { SaveStatus } from "./use-save-queue";
+import type { SaveStatus } from "@/hooks/use-save-queue";
 
 /** Date navigation, progress, save status and a jump to the next question. */
 export function ChecklistProgressBar({

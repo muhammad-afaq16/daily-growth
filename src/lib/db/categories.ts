@@ -46,3 +46,41 @@ export async function setCategoryArchived(id: string, archived: boolean): Promis
     await syncTodaySnapshot();
   });
 }
+
+/** Moves a category one place up (-1) or down (+1); renumbers orders 1..n. */
+export async function moveCategory(id: string, direction: -1 | 1): Promise<void> {
+  await db.transaction("rw", daySnapshotTables(), async () => {
+    const all = await db.categories.orderBy("order").toArray();
+    const from = all.findIndex((c) => c.id === id);
+    const to = from + direction;
+    if (from === -1 || to < 0 || to >= all.length) return;
+    [all[from], all[to]] = [all[to], all[from]];
+    const now = Date.now();
+    await db.categories.bulkPut(
+      all.map((c, i) => (c.order === i + 1 ? c : { ...c, order: i + 1, updatedAt: now }))
+    );
+    await syncTodaySnapshot();
+  });
+}
+
+/**
+ * Deletes an empty category. Categories that still hold questions must be
+ * emptied (move or delete the questions) or archived instead, so nothing in
+ * the question bank is orphaned. History is unaffected: past answers keep a
+ * copy of the category name.
+ */
+export async function deleteCategory(id: string): Promise<void> {
+  await db.transaction("rw", [db.categories, db.questions], async () => {
+    const remaining = await db.questions
+      .where("categoryId")
+      .equals(id)
+      .filter((q) => q.deletedAt === null)
+      .count();
+    if (remaining > 0) {
+      throw new Error(
+        `This category still has ${remaining} question${remaining === 1 ? "" : "s"}. Move or delete them first, or archive the category instead.`
+      );
+    }
+    await db.categories.delete(id);
+  });
+}

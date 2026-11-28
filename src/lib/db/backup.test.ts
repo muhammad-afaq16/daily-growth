@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./index";
-import { BackupError, createBackup, parseBackup, restoreBackup } from "./backup";
+import { BackupError, createBackup, parseBackup, resetAllData, restoreBackup, summarizeBackup } from "./backup";
+import { markExported } from "./settings";
 import { recordAnswer } from "./responses";
 import { saveReflection } from "./reflections";
 import { emptyReflectionFields } from "./reflections";
@@ -77,5 +78,42 @@ describe("parseBackup", () => {
   it("names the offending record", () => {
     const input = { ...v1, responses: [v1.responses[0], { ...v1.responses[0], status: "maybe" }] };
     expect(() => parseBackup(input)).toThrow('Answer #2: "status" is missing or invalid.');
+  });
+});
+
+describe("summarizeBackup / resetAllData", () => {
+  it("summarises what a backup contains", async () => {
+    await recordAnswer("2026-11-27", "deen-salah-01", "yes");
+    await recordAnswer("2026-11-28", "deen-salah-01", "no");
+    await recordAnswer("2026-11-28", "deen-salah-02", "na");
+    await saveReflection("2026-11-20", { ...emptyReflectionFields(), lessons: "Patience" });
+    await saveReflection("2026-11-21", emptyReflectionFields()); // empty: not counted
+    expect(summarizeBackup(await createBackup())).toEqual({
+      categories: 8,
+      questions: 76,
+      activeQuestions: 28,
+      answers: 3,
+      answeredDays: 2,
+      reflections: 1,
+      firstDate: "2026-11-20",
+      lastDate: "2026-11-28",
+    });
+  });
+
+  it("keeps lastExportedAt through a backup round trip", async () => {
+    await markExported(4242);
+    const parsed = parseBackup(JSON.parse(JSON.stringify(await createBackup())));
+    expect(parsed.settings?.lastExportedAt).toBe(4242);
+  });
+
+  it("reset erases everything and restores the question bank", async () => {
+    await recordAnswer("2026-11-28", "deen-salah-01", "yes");
+    await saveReflection("2026-11-28", { ...emptyReflectionFields(), gratitude: "x" });
+    await resetAllData();
+    expect(await db.responses.count()).toBe(0);
+    expect(await db.reflections.count()).toBe(0);
+    expect(await db.days.count()).toBe(0);
+    expect(await db.questions.count()).toBe(76);
+    expect((await db.settings.get("app"))?.dayStartHour).toBe(4);
   });
 });

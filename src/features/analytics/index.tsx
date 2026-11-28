@@ -1,178 +1,128 @@
 "use client";
 
 import { useState } from "react";
-import { format } from "date-fns";
+import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { DailyResponse, DateKey } from "@/types";
+import { ChartNoAxesCombined } from "lucide-react";
 import { useLogicalToday } from "@/hooks/use-logical-today";
-import { eachDateKey, getMonthRange, getWeekRange, parseDateKey } from "@/lib/dates";
-import {
-  averageOf,
-  formatPercent,
-  mostMissed,
-  summarizeByCategory,
-  summarizeDay,
-  toPercent,
-} from "@/lib/scoring";
+import { hasReflectionContent } from "@/lib/reflection-fields";
 import { getCategories } from "@/lib/db/categories";
+import { getDayRecordsInRange } from "@/lib/db/days";
+import { getFirstRecordedDate } from "@/lib/db/history";
+import { getActiveChecklist } from "@/lib/db/questions";
+import { getReflectionsInRange } from "@/lib/db/reflections";
 import { getResponsesInRange } from "@/lib/db/responses";
 import { getSettings } from "@/lib/db/settings";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
-
-type Range = "week" | "month";
-
-const BAR_AREA = 200; // px, equals 100%
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { buildAnalytics, getPeriod, getQueryRange, type PeriodKind } from "./model";
+import {
+  BreakdownCard,
+  CategoriesCard,
+  CategoryTrendsCard,
+  HeadlineStats,
+  PeriodControls,
+  TrendCard,
+  WeaknessesCard,
+  WeekdayCard,
+} from "./sections";
 
 export default function AnalyticsFeature() {
   const today = useLogicalToday();
-  return today ? <Analytics today={today} /> : null;
-}
-
-function Analytics({ today }: { today: DateKey }) {
-  const [range, setRange] = useState<Range>("week");
+  const [kind, setKind] = useState<PeriodKind>("week");
+  const [offset, setOffset] = useState(0);
 
   const data = useLiveQuery(async () => {
-    const settings = await getSettings();
-    const period =
-      range === "week" ? getWeekRange(today, settings.weekStartsOn) : getMonthRange(today);
-    // Up to today only; the rest of the period hasn't happened yet.
-    const shown = { start: period.start, end: today };
-    const [responses, categories] = await Promise.all([
-      getResponsesInRange(shown),
+    if (!today) return null;
+    const [settings, firstRecordedDate, checklist, categories] = await Promise.all([
+      getSettings(),
+      getFirstRecordedDate(),
+      getActiveChecklist(),
       getCategories(),
     ]);
-    return { shown, responses, categoryOrder: categories.map((c) => c.id) };
-  }, [range, today]);
+    const period = getPeriod(kind, offset, today, settings.weekStartsOn, firstRecordedDate);
+    const queryRange = getQueryRange(period);
+    const [responses, dayRecords, reflections] = await Promise.all([
+      getResponsesInRange(queryRange),
+      getDayRecordsInRange(queryRange),
+      getReflectionsInRange(period.range),
+    ]);
+    return {
+      period,
+      firstRecordedDate,
+      model: buildAnalytics({
+        period,
+        today,
+        weekStartsOn: settings.weekStartsOn,
+        firstRecordedDate,
+        activeQuestionIds: checklist.questions.map((q) => q.id),
+        categoryOrder: categories.map((c) => c.id),
+        responses,
+        dayRecords,
+        reflectionDates: reflections.filter(hasReflectionContent).map((r) => r.date),
+      }),
+    };
+  }, [today, kind, offset]);
 
-  if (!data) return null;
+  if (!data) return <AnalyticsSkeleton />;
 
-  const { shown, responses, categoryOrder } = data;
-  const days = eachDateKey(shown);
-
-  const byDate = new Map<DateKey, DailyResponse[]>();
-  for (const r of responses) {
-    byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
+  if (data.firstRecordedDate === null) {
+    return (
+      <Card>
+        <EmptyState
+          icon={ChartNoAxesCombined}
+          title="Your insights will appear here"
+          description="After a few nights of answering your checklist, you'll see trends, your strongest areas and recurring patterns — all calculated from what you actually recorded."
+          action={
+            <Link href="/daily-checklist" className={buttonVariants({ size: "sm" })}>
+              Start tonight&apos;s checklist
+            </Link>
+          }
+        />
+      </Card>
+    );
   }
 
-  // Score only needs the answers themselves, so the expected set isn't required.
-  const scores = days.map((date) => summarizeDay(byDate.get(date) ?? [], null).score);
-  const daily = days.map((date, i) => ({ date, score: toPercent(scores[i]) }));
-  const average = averageOf(scores);
-  const categories = summarizeByCategory(responses, categoryOrder).filter(
-    (c) => c.score !== null
-  );
-  const needsAttention = mostMissed(responses, 5);
-
-  const start = parseDateKey(shown.start);
-  const end = parseDateKey(shown.end);
-  const rangeLabel =
-    shown.start === shown.end
-      ? format(end, "d MMMM")
-      : `${format(start, "d")}–${format(end, "d MMMM")}`;
-  const dense = days.length > 10;
-
+  const { period, model } = data;
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2">
-        {(["week", "month"] as const).map((r) => (
-          <Button
-            key={r}
-            variant={range === r ? "default" : "outline"}
-            aria-pressed={range === r}
-            onClick={() => setRange(r)}
-            size="sm"
-            className="capitalize"
-          >
-            {r}
-          </Button>
+    <div className="flex flex-col gap-4 lg:gap-6">
+      <PeriodControls
+        period={period}
+        onKindChange={(next) => {
+          setKind(next);
+          setOffset(0);
+        }}
+        onStep={(delta) => setOffset((o) => Math.max(0, o + delta))}
+      />
+      <HeadlineStats model={model} period={period} />
+      <div className="grid items-start gap-4 lg:grid-cols-3 lg:gap-6">
+        <TrendCard model={model} range={period.range} />
+        <BreakdownCard breakdown={model.breakdown} />
+        <CategoriesCard categories={model.categories} period={period} />
+        <WeaknessesCard weaknesses={model.weaknesses} />
+        {model.categoryTrends && model.categoryTrends.length > 0 && (
+          <CategoryTrendsCard series={model.categoryTrends} />
+        )}
+        {model.weekdays && <WeekdayCard weekdays={model.weekdays} />}
+      </div>
+    </div>
+  );
+}
+
+function AnalyticsSkeleton() {
+  return (
+    <div className="flex flex-col gap-4 lg:gap-6" aria-busy aria-label="Loading analytics">
+      <Skeleton className="h-10 w-full max-w-md" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-28 rounded-xl" />
         ))}
       </div>
-
-      <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <CardContent>
-            <div className="mb-6 flex items-baseline justify-between">
-              <h2 className="text-base font-semibold">Daily score</h2>
-              <span className="text-xs text-muted-foreground">{rangeLabel}</span>
-            </div>
-            <div className={cn("flex items-end", dense ? "gap-1" : "gap-6")}>
-              {daily.map((d) => (
-                <div
-                  key={d.date}
-                  className="flex min-w-0 flex-1 flex-col items-center gap-1"
-                >
-                  <span className={cn("text-sm", dense && "text-[10px]")}>
-                    {d.score === null ? "–" : dense ? d.score : `${d.score}%`}
-                  </span>
-                  <div
-                    className="flex w-full items-end"
-                    style={{ height: BAR_AREA }}
-                  >
-                    <div
-                      className="w-full rounded-lg bg-primary"
-                      style={{ height: ((d.score ?? 0) / 100) * BAR_AREA }}
-                    />
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {format(parseDateKey(d.date), dense ? "d" : "EEE")}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">Average of daily scores</p>
-            <p className="text-4xl font-bold tracking-tight">{formatPercent(average)}</p>
-            <p className="text-xs text-muted-foreground">
-              {range === "week" ? "This week so far" : "This month so far"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <CardContent className="space-y-4">
-            <h2 className="text-base font-semibold">By category</h2>
-            {categories.length === 0 && (
-              <p className="text-sm text-muted-foreground">No data yet.</p>
-            )}
-            {categories.map((c) => (
-              <div key={c.categoryId} className="space-y-1.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span>{c.categoryName}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatPercent(c.score)}
-                  </span>
-                </div>
-                <Progress value={toPercent(c.score) ?? 0} aria-label={`${c.categoryName} score`} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-2">
-            <h2 className="text-base font-semibold">Needs attention</h2>
-            {needsAttention.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nothing missed.</p>
-            )}
-            {needsAttention.map((m) => (
-              <div key={m.questionId} className="flex justify-between gap-3 text-sm">
-                <span>{m.questionText}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  missed {m.count} {m.count === 1 ? "day" : "days"}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
+        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-80 rounded-xl" />
       </div>
     </div>
   );

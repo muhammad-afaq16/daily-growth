@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CategorySection, questionElementId } from "./category-section";
 import { ChecklistProgressBar } from "./progress-bar";
-import { useSaveQueue } from "./use-save-queue";
+import { useSaveQueue } from "@/hooks/use-save-queue";
 
 /**
  * Shows `?date=yyyy-MM-dd` (past days) or today.

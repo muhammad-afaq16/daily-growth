@@ -14,7 +14,8 @@ import type { Day } from "date-fns";
 import { isDateKey } from "@/lib/dates";
 import { db } from "./index";
 import { responseId } from "./responses";
-import { REFLECTION_FIELDS, pickReflectionFields } from "./reflections";
+import { REFLECTION_FIELDS, hasReflectionContent, pickReflectionFields } from "@/lib/reflection-fields";
+import { QUESTION_BANK_VERSION, buildQuestionBank, createDefaultSettings } from "./seed";
 
 export const BACKUP_APP_ID = "my-daily-growth";
 export const BACKUP_VERSION = 2;
@@ -72,6 +73,73 @@ export async function restoreBackup(backup: Backup): Promise<void> {
       await db.reflections.bulkAdd(backup.reflections);
       await db.days.bulkAdd(backup.days);
       if (backup.settings) await db.settings.put(backup.settings);
+    }
+  );
+}
+
+/** e.g. "my-daily-growth-backup-2026-11-28.json" (local date). */
+export function backupFileName(date: string, kind: "backup" | "safety-copy" = "backup"): string {
+  return `my-daily-growth-${kind}-${date}.json`;
+}
+
+export interface DataSummary {
+  categories: number;
+  questions: number;
+  activeQuestions: number;
+  answers: number;
+  /** Distinct days with at least one answer. */
+  answeredDays: number;
+  reflections: number;
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
+/** Human-checkable counts, shown before importing or replacing anything. */
+export function summarizeBackup(backup: Pick<Backup, "categories" | "questions" | "responses" | "reflections">): DataSummary {
+  const live = backup.questions.filter((q) => q.deletedAt === null);
+  const dates = [
+    ...backup.responses.map((r) => r.date),
+    ...backup.reflections.filter((r) => hasReflectionContent(r)).map((r) => r.date),
+  ].sort();
+  return {
+    categories: backup.categories.length,
+    questions: live.length,
+    activeQuestions: live.filter((q) => q.active).length,
+    answers: backup.responses.length,
+    answeredDays: new Set(backup.responses.map((r) => r.date)).size,
+    reflections: backup.reflections.filter((r) => hasReflectionContent(r)).length,
+    firstDate: dates[0] ?? null,
+    lastDate: dates.at(-1) ?? null,
+  };
+}
+
+export async function getDataSummary(): Promise<DataSummary> {
+  return summarizeBackup(await createBackup());
+}
+
+/**
+ * Erases every record and starts fresh: the built-in question bank and
+ * default settings are restored. The caller is responsible for offering a
+ * safety backup first.
+ */
+export async function resetAllData(): Promise<void> {
+  await db.transaction(
+    "rw",
+    [db.categories, db.questions, db.responses, db.reflections, db.days, db.settings],
+    async () => {
+      const now = Date.now();
+      await Promise.all([
+        db.categories.clear(),
+        db.questions.clear(),
+        db.responses.clear(),
+        db.reflections.clear(),
+        db.days.clear(),
+        db.settings.clear(),
+      ]);
+      const { categories, questions } = buildQuestionBank(now);
+      await db.categories.bulkAdd(categories);
+      await db.questions.bulkAdd(questions);
+      await db.settings.put(createDefaultSettings(now, QUESTION_BANK_VERSION));
     }
   );
 }
@@ -244,6 +312,7 @@ function parseSettings(raw: unknown, now: Timestamp): AppSettings | null {
     dayStartHour,
     weekStartsOn: weekStartsOn as Day,
     questionBankVersion: r.timestamp("questionBankVersion", null),
+    lastExportedAt: r.timestamp("lastExportedAt", null),
     createdAt: r.timestamp("createdAt", now),
     updatedAt: r.timestamp("updatedAt", now),
   };

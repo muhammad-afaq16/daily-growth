@@ -1,8 +1,7 @@
 import { format } from "date-fns";
-import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { parseDateKey } from "@/lib/dates";
 import { formatPercent, toPercent } from "@/lib/scoring";
-import { Badge } from "@/components/ui/badge";
+import { ChangeBadge } from "@/components/ui/change-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
 import { cn } from "@/lib/utils";
@@ -112,25 +111,5 @@ function DayBar({ day }: { day: WeekDay }) {
         {format(date, "EEE")}
       </span>
     </li>
-  );
-}
-
-/** Improvement in success tone; declines stay neutral (no alarm, no guilt). */
-export function ChangeBadge({ change, label = "vs last week" }: { change: number; label?: string }) {
-  if (change === 0) {
-    return (
-      <Badge tone="neutral">
-        <Minus aria-hidden /> No change <span className="sr-only">{label}</span>
-      </Badge>
-    );
-  }
-  const up = change > 0;
-  const Icon = up ? TrendingUp : TrendingDown;
-  return (
-    <Badge tone={up ? "success" : "neutral"}>
-      <Icon aria-hidden />
-      {up ? "+" : "−"}
-      {Math.abs(change)} pts <span className="sr-only">{label}</span>
-    </Badge>
   );
 }

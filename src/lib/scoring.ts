@@ -210,3 +210,19 @@ export function pointChange(current: number | null, previous: number | null): nu
   const b = toPercent(previous);
   return a === null || b === null ? null : a - b;
 }
+
+/**
+ * Best and worst items by score, or null when fewer than two have data or
+ * all scores tie (no meaningful "strongest" / "weakest").
+ */
+export function findExtremes<T>(
+  items: readonly T[],
+  scoreOf: (item: T) => number | null
+): { best: T; worst: T } | null {
+  const scored = items.filter((item) => scoreOf(item) !== null);
+  if (scored.length < 2) return null;
+  const sorted = [...scored].sort((a, b) => (scoreOf(b) ?? 0) - (scoreOf(a) ?? 0));
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  return scoreOf(best) === scoreOf(worst) ? null : { best, worst };
+}

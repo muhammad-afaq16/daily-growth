@@ -65,7 +65,8 @@ export function ConfirmDialog({
           <div className="flex flex-col gap-1.5">
             <AlertDialog.Title className="type-section-title">{title}</AlertDialog.Title>
             {description && (
-              <AlertDialog.Description className="text-muted-foreground">
+              // A <div> (not the default <p>) so rich content like tables is valid HTML.
+              <AlertDialog.Description render={<div />} className="text-muted-foreground">
                 {description}
               </AlertDialog.Description>
             )}
