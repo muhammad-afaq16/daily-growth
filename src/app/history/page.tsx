@@ -1,3 +1,5 @@
+import HistoryFeature from "@/features/history";
+
 export default function HistoryPage() {
-  return <h1>History</h1>;
+  return <HistoryFeature />;
 }

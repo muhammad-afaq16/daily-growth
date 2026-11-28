@@ -1,3 +1,5 @@
+import AnalyticsFeature from "@/features/analytics";
+
 export default function AnalyticsPage() {
-  return <h1>Analytics</h1>;
+  return <AnalyticsFeature />;
 }

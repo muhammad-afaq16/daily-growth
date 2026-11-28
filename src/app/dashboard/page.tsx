@@ -1,3 +1,5 @@
+import DashboardFeature from "@/features/dashboard";
+
 export default function DashboardPage() {
-  return <h1>Dashboard</h1>;
+  return <DashboardFeature />;
 }
