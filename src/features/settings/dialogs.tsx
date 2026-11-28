@@ -19,6 +19,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
 
 function useSubmit(action: () => Promise<void>, onDone: () => void) {
   const [pending, setPending] = useState(false);
@@ -31,7 +32,7 @@ function useSubmit(action: () => Promise<void>, onDone: () => void) {
       await action();
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }

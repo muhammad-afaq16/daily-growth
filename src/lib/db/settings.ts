@@ -1,5 +1,5 @@
 import type { AppSettings, DateKey } from "@/types";
-import { getLogicalDate } from "@/lib/dates";
+import { getLogicalDate, isWeekday } from "@/lib/dates";
 import { db } from "./index";
 import { createDefaultSettings } from "./seed";
 
@@ -28,7 +28,7 @@ export async function markExported(at: number = Date.now()): Promise<void> {
 export type EditableSettings = Pick<AppSettings, "dayStartHour" | "weekStartsOn">;
 
 export async function updateSettings(patch: Partial<EditableSettings>): Promise<void> {
-  if (patch.weekStartsOn !== undefined && ![0, 1, 2, 3, 4, 5, 6].includes(patch.weekStartsOn)) {
+  if (patch.weekStartsOn !== undefined && !isWeekday(patch.weekStartsOn)) {
     throw new RangeError("Week start must be a day from 0 (Sunday) to 6 (Saturday).");
   }
   if (

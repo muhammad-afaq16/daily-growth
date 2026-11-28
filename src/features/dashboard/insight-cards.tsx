@@ -23,7 +23,7 @@ export function FocusCard({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Today&apos;s focus</CardTitle>
+        <CardTitle as="h2">Today&apos;s focus</CardTitle>
         <CardDescription>
           {focus ? "Your goal from yesterday's reflection" : "Set by your reflection each night"}
         </CardDescription>
@@ -82,7 +82,7 @@ export function AttentionCard({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Needs attention</CardTitle>
+        <CardTitle as="h2">Needs attention</CardTitle>
         <CardDescription>Missed at least twice in the last {ATTENTION_DAYS} days</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">
@@ -121,7 +121,7 @@ export function CategoriesCard({ categories, className }: { categories: Category
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Categories this week</CardTitle>
+        <CardTitle as="h2">Categories this week</CardTitle>
         <CardDescription>
           Share of good answers in each area · N/A not counted · change vs the same days last week
         </CardDescription>

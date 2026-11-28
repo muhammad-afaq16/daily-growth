@@ -110,8 +110,8 @@ function History({
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h2 aria-live="polite">{format(monthDate, "MMMM yyyy")}</h2>
+          <CardTitle as="h2" aria-live="polite">
+            {format(monthDate, "MMMM yyyy")}
           </CardTitle>
           <CardDescription>{monthData ? <MonthSummary model={monthData.model} /> : " "}</CardDescription>
           <CardAction className="flex items-center gap-1">

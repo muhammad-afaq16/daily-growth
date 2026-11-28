@@ -6,6 +6,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { overlayClassName, popupClassName } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
+import { errorMessage } from "@/lib/errors"
 
 interface ConfirmDialogProps {
   open: boolean
@@ -44,7 +45,7 @@ export function ConfirmDialog({
       await onConfirm()
       onOpenChange(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.")
+      setError(errorMessage(e))
     } finally {
       setPending(false)
     }

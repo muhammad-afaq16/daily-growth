@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { DateKey } from "@/types";
-import { isDateKey } from "@/lib/dates";
+import { resolveRequestedDate } from "@/lib/dates";
 import { useLogicalToday } from "./use-logical-today";
 
 /**
@@ -21,12 +21,7 @@ export function useDateParam(): {
   const router = useRouter();
   const pathname = usePathname();
 
-  const requested = params.get("date");
-  const date = !today
-    ? null
-    : requested && isDateKey(requested) && requested < today
-      ? requested
-      : today;
+  const date = today ? resolveRequestedDate(params.get("date"), today) : null;
 
   function setDate(next: DateKey) {
     if (!today) return;

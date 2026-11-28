@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
+import { ServiceWorkerManager } from "@/components/service-worker";
 import { ThemeSync } from "@/hooks/use-theme";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
@@ -20,6 +21,8 @@ export const metadata: Metadata = {
   description:
     "A private nightly checklist and journal for building discipline, character and consistency.",
   applicationName: "My Daily Growth",
+  appleWebApp: { capable: true, title: "Daily Growth", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -48,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <ThemeSync />
         <AppShell>{children}</AppShell>
+        <ServiceWorkerManager />
       </body>
     </html>
   );

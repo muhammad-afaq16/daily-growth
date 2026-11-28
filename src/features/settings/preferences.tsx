@@ -6,6 +6,7 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { useSaveQueue } from "@/hooks/use-save-queue";
 import { useTheme } from "@/hooks/use-theme";
 import type { ThemePreference } from "@/lib/theme";
+import { isWeekday } from "@/lib/dates";
 import { getSettings, updateSettings } from "@/lib/db/settings";
 import { SaveIndicator } from "@/components/save-indicator";
 import { Button } from "@/components/ui/button";
@@ -91,7 +92,10 @@ export function Preferences() {
                 id="week-start"
                 value={settings.weekStartsOn}
                 aria-describedby="week-start-hint"
-                onChange={(e) => save.run(() => updateSettings({ weekStartsOn: Number(e.target.value) as Day }))}
+                onChange={(e) => {
+                  const weekStartsOn = Number(e.target.value);
+                  if (isWeekday(weekStartsOn)) save.run(() => updateSettings({ weekStartsOn }));
+                }}
               >
                 {WEEK_STARTS.map((option) => (
                   <option key={option.value} value={option.value}>

@@ -51,7 +51,7 @@ export function DayDetail({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
+        <CardTitle as="h2" className="flex flex-wrap items-center gap-2">
           {format(parseDateKey(date), "EEEE, d MMMM")}
           <StatusBadge status={status} />
         </CardTitle>
@@ -91,7 +91,7 @@ export function DayDetail({
               />
             </div>
 
-            <Tabs value={tab} onValueChange={(value) => onTabChange(value as DetailTab)}>
+            <Tabs value={tab} onValueChange={(value) => onTabChange(value === "reflection" ? "reflection" : "checklist")}>
               <TabsList className="w-full">
                 <TabsTrigger value="checklist">
                   Checklist{hasAnswers && <span className="text-muted-foreground tabular-nums">{summary.answered}</span>}

@@ -226,3 +226,7 @@ export function findExtremes<T>(
   const worst = sorted[sorted.length - 1];
   return scoreOf(best) === scoreOf(worst) ? null : { best, worst };
 }
+
+export function isAnswerStatus(value: unknown): value is AnswerStatus {
+  return value === "yes" || value === "no" || value === "na";
+}

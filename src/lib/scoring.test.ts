@@ -3,6 +3,7 @@ import type { AnswerStatus, DailyResponse, GoodAnswer } from "@/types";
 import {
   averageOf,
   formatPercent,
+  isAnswerStatus,
   mostMissed,
   pointChange,
   ratio,
@@ -184,5 +185,12 @@ describe("pointChange", () => {
   it("is null when either side has no data", () => {
     expect(pointChange(null, 0.5)).toBeNull();
     expect(pointChange(0.5, null)).toBeNull();
+  });
+});
+
+describe("isAnswerStatus", () => {
+  it("accepts only yes / no / na", () => {
+    expect(["yes", "no", "na"].every(isAnswerStatus)).toBe(true);
+    expect(["Yes", "", null, undefined, 1].some(isAnswerStatus)).toBe(false);
   });
 });

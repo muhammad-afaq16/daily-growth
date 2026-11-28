@@ -28,7 +28,16 @@ export interface Autosaver<T> {
 
 export function createAutosaver<T>(
   save: (value: T) => Promise<void>,
-  { delay = 600, onChange }: { delay?: number; onChange?: (state: AutosaveState) => void } = {}
+  {
+    delay = 600,
+    onChange,
+    describe = (error) => (error instanceof Error ? error.message : "Your changes couldn't be saved."),
+  }: {
+    delay?: number;
+    onChange?: (state: AutosaveState) => void;
+    /** Maps a failure to the message shown to the user. */
+    describe?: (error: unknown) => string;
+  } = {}
 ): Autosaver<T> {
   let pending: { value: T } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +65,7 @@ export function createAutosaver<T>(
           pending ??= { value };
           set({
             status: "error",
-            error: error instanceof Error ? error.message : "Your changes couldn't be saved.",
+            error: describe(error),
           });
         }
       );

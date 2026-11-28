@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createAutosaver, type AutosaveState } from "@/lib/autosave";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * React wrapper around `createAutosaver` that also saves immediately when the
@@ -12,7 +13,7 @@ import { createAutosaver, type AutosaveState } from "@/lib/autosave";
  */
 export function useAutosave<T>(save: (value: T) => Promise<void>, delay = 600) {
   const [state, setState] = useState<AutosaveState>({ status: "idle", savedAt: null, error: null });
-  const [saver] = useState(() => createAutosaver(save, { delay, onChange: setState }));
+  const [saver] = useState(() => createAutosaver(save, { delay, onChange: setState, describe: errorMessage }));
 
   useEffect(() => {
     const onVisibility = () => {

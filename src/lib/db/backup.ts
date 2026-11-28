@@ -10,8 +10,7 @@ import type {
   ReflectionFields,
   Timestamp,
 } from "@/types";
-import type { Day } from "date-fns";
-import { isDateKey } from "@/lib/dates";
+import { isDateKey, isWeekday } from "@/lib/dates";
 import { db } from "./index";
 import { responseId } from "./responses";
 import { REFLECTION_FIELDS, hasReflectionContent, pickReflectionFields } from "@/lib/reflection-fields";
@@ -113,8 +112,33 @@ export function summarizeBackup(backup: Pick<Backup, "categories" | "questions" 
   };
 }
 
+/**
+ * Same numbers as `summarizeBackup(await createBackup())`, but uses counts and
+ * index keys instead of reading every answer (it re-runs on each change).
+ */
 export async function getDataSummary(): Promise<DataSummary> {
-  return summarizeBackup(await createBackup());
+  return db.transaction("r", [db.categories, db.questions, db.responses, db.reflections], async () => {
+    const [categories, questions, answers, answerDates, reflections] = await Promise.all([
+      db.categories.count(),
+      db.questions.toArray(),
+      db.responses.count(),
+      db.responses.orderBy("date").uniqueKeys(),
+      db.reflections.toArray(),
+    ]);
+    const live = questions.filter((q) => q.deletedAt === null);
+    const written = reflections.filter((r) => hasReflectionContent(r));
+    const dates = [...answerDates.map(String), ...written.map((r) => r.date)].sort();
+    return {
+      categories,
+      questions: live.length,
+      activeQuestions: live.filter((q) => q.active).length,
+      answers,
+      answeredDays: answerDates.length,
+      reflections: written.length,
+      firstDate: dates[0] ?? null,
+      lastDate: dates.at(-1) ?? null,
+    };
+  });
 }
 
 /**
@@ -304,13 +328,13 @@ function parseSettings(raw: unknown, now: Timestamp): AppSettings | null {
   if (!Number.isInteger(dayStartHour) || dayStartHour < 0 || dayStartHour > 23) {
     throw new BackupError('Settings: "dayStartHour" must be 0–23.');
   }
-  if (!Number.isInteger(weekStartsOn) || weekStartsOn < 0 || weekStartsOn > 6) {
+  if (!isWeekday(weekStartsOn)) {
     throw new BackupError('Settings: "weekStartsOn" must be 0–6.');
   }
   return {
     key: "app",
     dayStartHour,
-    weekStartsOn: weekStartsOn as Day,
+    weekStartsOn,
     questionBankVersion: r.timestamp("questionBankVersion", null),
     lastExportedAt: r.timestamp("lastExportedAt", null),
     createdAt: r.timestamp("createdAt", now),

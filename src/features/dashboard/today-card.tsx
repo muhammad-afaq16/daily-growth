@@ -41,7 +41,7 @@ export function TodayCard({ summary, className }: { summary: DaySummary; classNa
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Tonight&apos;s checklist</CardTitle>
+        <CardTitle as="h2">Tonight&apos;s checklist</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
 

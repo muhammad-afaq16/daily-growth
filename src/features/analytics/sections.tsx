@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { CategorySparkline, TrendChart, WeekdayChart } from "./charts";
 import type { AnalyticsModel, CategoryComparison, Period, PeriodKind } from "./model";
 
+const PERIOD_KINDS: readonly PeriodKind[] = ["week", "month", "90d", "all"];
 const KIND_LABEL: Record<PeriodKind, string> = {
   week: "Week",
   month: "Month",
@@ -56,7 +57,7 @@ export function PeriodControls({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div role="group" aria-label="Period" className="inline-flex w-full rounded-lg bg-muted p-1 sm:w-auto">
-        {(Object.keys(KIND_LABEL) as PeriodKind[]).map((kind) => (
+        {PERIOD_KINDS.map((kind) => (
           <Button
             key={kind}
             size="sm"
@@ -165,7 +166,7 @@ export function BreakdownCard({ breakdown }: { breakdown: AnalyticsModel["breakd
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Answer breakdown</CardTitle>
+        <CardTitle as="h2">Answer breakdown</CardTitle>
         <CardDescription>
           {total ? `All ${total} expected answers on days you started` : "No answers in this period"}
         </CardDescription>
@@ -210,7 +211,7 @@ export function TrendCard({ model, range }: { model: AnalyticsModel; range: Date
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle>{weekly ? "Weekly score" : "Daily score"}</CardTitle>
+        <CardTitle as="h2">{weekly ? "Weekly score" : "Daily score"}</CardTitle>
         <CardDescription>
           {weekly ? "Average of daily scores each week" : "Good ÷ Yes/No answers each day"} · faded bars are
           not fully completed · dashed line is the period average
@@ -248,7 +249,7 @@ export function CategoriesCard({ categories, period }: { categories: CategoryCom
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle>Categories</CardTitle>
+        <CardTitle as="h2">Categories</CardTitle>
         <CardDescription>Good ÷ Yes/No answers in each area, pooled over the period</CardDescription>
         {hasPrevious && (
           <CardAction>
@@ -337,7 +338,7 @@ export function WeaknessesCard({ weaknesses }: { weaknesses: AnalyticsModel["wea
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recurring weaknesses</CardTitle>
+        <CardTitle as="h2">Recurring weaknesses</CardTitle>
         <CardDescription>Missed at least twice in this period</CardDescription>
       </CardHeader>
       <CardContent>
@@ -374,7 +375,7 @@ export function WeekdayCard({ weekdays }: { weekdays: NonNullable<AnalyticsModel
   return (
     <Card>
       <CardHeader>
-        <CardTitle>By weekday</CardTitle>
+        <CardTitle as="h2">By weekday</CardTitle>
         <CardDescription>
           {best && worst && best !== worst
             ? `Strongest on ${format(parseDateKey(best.date), "EEEE")}s, hardest on ${format(parseDateKey(worst.date), "EEEE")}s`
@@ -399,7 +400,7 @@ export function CategoryTrendsCard({ series }: { series: NonNullable<AnalyticsMo
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle>Category trends</CardTitle>
+        <CardTitle as="h2">Category trends</CardTitle>
         <CardDescription>Weekly score in each area (0–100%) · gaps are weeks without answers</CardDescription>
       </CardHeader>
       <CardContent>

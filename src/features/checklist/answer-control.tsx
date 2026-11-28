@@ -4,6 +4,7 @@ import { Check, Minus, X } from "lucide-react";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { AnswerStatus, GoodAnswer } from "@/types";
+import { isAnswerStatus } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 const OPTIONS: { value: AnswerStatus; label: string }[] = [
@@ -33,7 +34,7 @@ export function AnswerControl({
   return (
     <ToggleGroup
       value={value ? [value] : []}
-      onValueChange={(next) => onChange((next[0] as AnswerStatus | undefined) ?? null)}
+      onValueChange={(next) => onChange(isAnswerStatus(next[0]) ? next[0] : null)}
       aria-labelledby={labelledBy}
       className="grid w-full shrink-0 grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:w-auto"
     >

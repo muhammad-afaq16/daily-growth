@@ -82,3 +82,16 @@ export function eachDateKey({ start, end }: DateRange): DateKey[] {
     end: parseDateKey(end),
   }).map(toDateKey);
 }
+
+/** A day-of-week number (0 = Sunday … 6 = Saturday). */
+export function isWeekday(value: unknown): value is Day {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
+}
+
+/**
+ * The date a `?date=` parameter asks for: honoured only for valid past
+ * days; anything missing, malformed, today or in the future means today.
+ */
+export function resolveRequestedDate(requested: string | null | undefined, today: DateKey): DateKey {
+  return requested && isDateKey(requested) && requested < today ? requested : today;
+}

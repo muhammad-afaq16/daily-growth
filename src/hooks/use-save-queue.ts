@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { SaveIndicatorStatus } from "@/components/save-indicator";
+import { errorMessage } from "@/lib/errors";
 
 export type SaveStatus = Exclude<SaveIndicatorStatus, "dirty">;
 
@@ -22,7 +23,7 @@ export function useSaveQueue() {
       .catch((e: unknown) => {
         console.error("Save failed", e);
         setError({
-          message: e instanceof Error ? e.message : "Your answer couldn't be saved.",
+          message: errorMessage(e),
           retry: () => run(operation),
         });
       })

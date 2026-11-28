@@ -111,17 +111,9 @@ export function TrendChart({ points, average }: { points: TrendPoint[]; average:
           }}
         />
         {averagePercent !== null && (
-          <ReferenceLine
-            y={averagePercent}
-            stroke="var(--muted-foreground)"
-            strokeDasharray="4 4"
-            label={{
-              value: `avg ${averagePercent}%`,
-              position: "insideTopRight",
-              fill: "var(--muted-foreground)",
-              fontSize: 12,
-            }}
-          />
+          // Unlabelled on purpose: an in-chart label collides with bars; the
+          // card description explains the dashed line and the tile shows the value.
+          <ReferenceLine y={averagePercent} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
         )}
         <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={32} minPointSize={2} isAnimationActive={false}>
           {data.map((d) => (

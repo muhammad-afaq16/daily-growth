@@ -6,7 +6,9 @@ import {
   getNextDayStart,
   getWeekRange,
   isDateKey,
+  isWeekday,
   parseDateKey,
+  resolveRequestedDate,
   shiftDateKey,
   toDateKey,
 } from "./dates";
@@ -88,5 +90,22 @@ describe("ranges", () => {
       "2026-12-01",
     ]);
     expect(eachDateKey({ start: "2026-12-02", end: "2026-12-01" })).toEqual([]);
+  });
+});
+
+describe("guards", () => {
+  it("isWeekday accepts 0–6 integers only", () => {
+    expect([0, 1, 6].every(isWeekday)).toBe(true);
+    expect([7, -1, 1.5, "1", null].some(isWeekday)).toBe(false);
+  });
+
+  it("resolveRequestedDate honours only valid past days", () => {
+    const today = "2026-11-28";
+    expect(resolveRequestedDate("2026-11-27", today)).toBe("2026-11-27");
+    expect(resolveRequestedDate("2026-11-28", today)).toBe(today);
+    expect(resolveRequestedDate("2026-12-01", today)).toBe(today); // future
+    expect(resolveRequestedDate("2026-02-30", today)).toBe(today); // invalid
+    expect(resolveRequestedDate("<script>", today)).toBe(today);
+    expect(resolveRequestedDate(null, today)).toBe(today);
   });
 });

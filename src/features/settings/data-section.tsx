@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/errors";
 
 const STALE_BACKUP_DAYS = 14;
 
@@ -57,7 +58,7 @@ export function DataSection() {
       await markExported();
       setMessage({ tone: "success", title: "Backup downloaded", body: "Keep it somewhere safe, like cloud storage or another device." });
     } catch (e) {
-      setMessage({ tone: "destructive", title: "Export failed", body: e instanceof Error ? e.message : undefined });
+      setMessage({ tone: "destructive", title: "Export failed", body: errorMessage(e) });
     }
   }
 
@@ -72,7 +73,7 @@ export function DataSection() {
       }
       setPendingImport({ backup: parseBackup(raw), fileName: file.name });
     } catch (e) {
-      setMessage({ tone: "destructive", title: "Can't import this file", body: e instanceof Error ? e.message : undefined });
+      setMessage({ tone: "destructive", title: "Can't import this file", body: errorMessage(e) });
     }
   }
 
@@ -95,7 +96,7 @@ export function DataSection() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Backup &amp; restore</CardTitle>
+          <CardTitle as="h3">Backup &amp; restore</CardTitle>
           <CardDescription>
             Your data lives only in this browser. A backup file is the only way to move it or recover it.
           </CardDescription>
@@ -137,7 +138,7 @@ export function DataSection() {
 
       <Card className="ring-destructive/30">
         <CardHeader>
-          <CardTitle>Start over</CardTitle>
+          <CardTitle as="h3">Start over</CardTitle>
           <CardDescription>
             Erase every answer and reflection and restore the original question bank. A safety copy downloads
             first.
@@ -261,7 +262,7 @@ function StorageCard({ summary }: { summary: DataSummary | undefined }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle as="h3" className="flex items-center gap-2">
           <HardDrive className="size-4 text-muted-foreground" aria-hidden /> Storage on this device
         </CardTitle>
         <CardDescription>

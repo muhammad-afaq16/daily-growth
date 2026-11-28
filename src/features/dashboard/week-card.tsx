@@ -26,7 +26,7 @@ export function WeekCard({ week, className }: { week: DashboardModel["week"]; cl
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>This week</CardTitle>
+        <CardTitle as="h2">This week</CardTitle>
         <CardDescription>{rangeLabel}</CardDescription>
         {week.change !== null && (
           <CardAction>

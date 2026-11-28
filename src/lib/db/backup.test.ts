@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./index";
-import { BackupError, createBackup, parseBackup, resetAllData, restoreBackup, summarizeBackup } from "./backup";
+import { BackupError, createBackup, getDataSummary, parseBackup, resetAllData, restoreBackup, summarizeBackup } from "./backup";
 import { markExported } from "./settings";
 import { recordAnswer } from "./responses";
 import { saveReflection } from "./reflections";
@@ -115,5 +115,35 @@ describe("summarizeBackup / resetAllData", () => {
     expect(await db.days.count()).toBe(0);
     expect(await db.questions.count()).toBe(76);
     expect((await db.settings.get("app"))?.dayStartHour).toBe(4);
+  });
+});
+
+describe("getDataSummary", () => {
+  it("matches the full-backup summary without reading every record", async () => {
+    await recordAnswer("2026-11-26", "deen-salah-01", "yes");
+    await recordAnswer("2026-11-28", "deen-salah-02", "no");
+    await saveReflection("2026-11-25", { ...emptyReflectionFields(), lessons: "x" });
+    await saveReflection("2026-11-27", emptyReflectionFields());
+    expect(await getDataSummary()).toEqual(summarizeBackup(await createBackup()));
+  });
+});
+
+describe("parseBackup settings", () => {
+  const base = { app: "my-daily-growth", version: 2, categories: [], questions: [], responses: [], reflections: [], days: [] };
+  const settings = { key: "app", dayStartHour: 4, weekStartsOn: 1, questionBankVersion: 1, createdAt: 1, updatedAt: 1 };
+
+  it("accepts valid settings and ignores the retired theme field", () => {
+    const parsed = parseBackup({ ...base, settings: { ...settings, theme: "dark" } });
+    expect(parsed.settings).toMatchObject({ dayStartHour: 4, weekStartsOn: 1, lastExportedAt: null });
+    expect(parsed.settings).not.toHaveProperty("theme");
+  });
+
+  it.each([
+    ["dayStartHour", 24],
+    ["dayStartHour", 2.5],
+    ["weekStartsOn", 7],
+    ["weekStartsOn", "1"],
+  ])("rejects %s = %j", (field, value) => {
+    expect(() => parseBackup({ ...base, settings: { ...settings, [field]: value } })).toThrow(BackupError);
   });
 });
