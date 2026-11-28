@@ -3,14 +3,14 @@
 import { useRef, useState } from "react";
 import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
-import type { DailyJournal } from "@/types";
+import type { DateKey, Reflection, ReflectionField, ReflectionFields } from "@/types";
+import { useLogicalToday } from "@/hooks/use-logical-today";
+import { parseDateKey } from "@/lib/dates";
+import { getReflection, pickReflectionFields, saveReflection } from "@/lib/db/reflections";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 
-type Field = Exclude<keyof DailyJournal, "id" | "date">;
-
-const FIELDS: { key: Field; title: string; placeholder: string }[] = [
+const FIELDS: { key: ReflectionField; title: string; placeholder: string }[] = [
   { key: "achievement", title: "Biggest achievement", placeholder: "What did I do well today?" },
   { key: "failure", title: "Biggest failure", placeholder: "Where did I fall short?" },
   { key: "triggers", title: "Triggers and temptations", placeholder: "What influenced my decisions?" },
@@ -19,45 +19,28 @@ const FIELDS: { key: Field; title: string; placeholder: string }[] = [
   { key: "tomorrowGoal", title: "Tomorrow's improvement", placeholder: "What will I do differently?" },
 ];
 
-const EMPTY: Record<Field, string> = {
-  achievement: "",
-  failure: "",
-  triggers: "",
-  lessons: "",
-  gratitude: "",
-  tomorrowGoal: "",
-};
-
-function ReflectionForm({
-  now,
-  today,
-  journal,
-}: {
-  now: Date;
-  today: string;
-  journal?: DailyJournal;
-}) {
-  const [values, setValues] = useState<Record<Field, string>>({
-    ...EMPTY,
-    ...journal,
-  });
+function ReflectionForm({ date, reflection }: { date: DateKey; reflection?: Reflection }) {
+  const [values, setValues] = useState<ReflectionFields>(() =>
+    pickReflectionFields(reflection ?? {})
+  );
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const id = useRef(journal?.id ?? crypto.randomUUID());
 
-  function change(key: Field, value: string) {
+  function change(key: ReflectionField, value: string) {
     const next = { ...values, [key]: value };
     setValues(next);
     // Debounced autosave
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      db.journals.put({ id: id.current, date: today, ...next });
+      saveReflection(date, next).catch((error: unknown) => {
+        console.error("Failed to save reflection", error);
+      });
     }, 500);
   }
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        {format(now, "EEEE, d MMMM")} · all fields are optional
+        {format(parseDateKey(date), "EEEE, d MMMM")} · all fields are optional
       </p>
       <div className="grid gap-5 md:grid-cols-2">
         {FIELDS.map((f) => (
@@ -82,15 +65,14 @@ function ReflectionForm({
 }
 
 export default function ReflectionFeature() {
-  // Read the date inside the query so it only runs in the browser.
-  const data = useLiveQuery(async () => {
-    const now = new Date();
-    const today = format(now, "yyyy-MM-dd");
-    const journal = await db.journals.where("date").equals(today).first();
-    return { now, today, journal };
-  }, []);
+  const today = useLogicalToday();
+  const data = useLiveQuery(
+    async () => (today ? { date: today, reflection: await getReflection(today) } : null),
+    [today]
+  );
 
   if (!data) return null;
   // Form keeps its own state after mount; live updates don't overwrite typing.
-  return <ReflectionForm now={data.now} today={data.today} journal={data.journal} />;
+  // Keyed by date so a day rollover starts a fresh form.
+  return <ReflectionForm key={data.date} date={data.date} reflection={data.reflection} />;
 }

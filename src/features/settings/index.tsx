@@ -2,8 +2,16 @@
 
 import { useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
 import type { Category, Question } from "@/types";
+import { toDateKey } from "@/lib/dates";
+import { createBackup, parseBackup, restoreBackup } from "@/lib/db/backup";
+import { addCategory, renameCategory, setCategoryArchived } from "@/lib/db/categories";
+import {
+  addQuestion,
+  deleteQuestion,
+  getQuestionBank,
+  updateQuestion,
+} from "@/lib/db/questions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,16 +24,12 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-const BTN = "h-8.5 px-3 text-xs font-semibold";
+function logError(action: string) {
+  return (error: unknown) => console.error(`Failed to ${action}`, error);
+}
 
 export default function SettingsFeature() {
-  const data = useLiveQuery(async () => {
-    const [categories, questions] = await Promise.all([
-      db.categories.orderBy("order").toArray(),
-      db.questions.orderBy("order").toArray(),
-    ]);
-    return { categories, questions };
-  }, []);
+  const data = useLiveQuery(getQuestionBank, []);
 
   // `null` = closed, `"new"` = adding, otherwise the category being edited
   const [editing, setEditing] = useState<Category | "new" | null>(null);
@@ -38,44 +42,35 @@ export default function SettingsFeature() {
   const questionCategory = categories.find((c) => c.id === questionsFor);
 
   async function exportJson() {
-    const dump = {
-      version: 1,
-      categories: await db.categories.toArray(),
-      questions: await db.questions.toArray(),
-      responses: await db.responses.toArray(),
-      journals: await db.journals.toArray(),
-    };
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" })
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `selftrack-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const backup = await createBackup();
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" })
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `selftrack-backup-${toDateKey(new Date())}.json`;
+      a.click();
+      // Revoking synchronously can cancel the download in some browsers.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Export failed.");
+    }
   }
 
   async function importJson(file: File) {
     try {
-      const dump = JSON.parse(await file.text());
-      const keys = ["categories", "questions", "responses", "journals"] as const;
-      if (!keys.every((k) => Array.isArray(dump[k]))) {
-        throw new Error("Not a SelfTrack backup file.");
+      let raw: unknown;
+      try {
+        raw = JSON.parse(await file.text());
+      } catch {
+        throw new Error("This file is not valid JSON.");
       }
+      const backup = parseBackup(raw);
       if (!window.confirm("Importing replaces all current data. Continue?")) {
         return;
       }
-      await db.transaction(
-        "rw",
-        [db.categories, db.questions, db.responses, db.journals],
-        async () => {
-          await Promise.all(keys.map((k) => db[k].clear()));
-          await db.categories.bulkPut(dump.categories);
-          await db.questions.bulkPut(dump.questions);
-          await db.responses.bulkPut(dump.responses);
-          await db.journals.bulkPut(dump.journals);
-        }
-      );
+      await restoreBackup(backup);
       setMessage("Backup imported.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Import failed.");
@@ -88,7 +83,7 @@ export default function SettingsFeature() {
         <CardContent>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-semibold">Categories</h2>
-            <Button className={BTN} onClick={() => setEditing("new")}>
+            <Button size="sm" onClick={() => setEditing("new")}>
               + Add category
             </Button>
           </div>
@@ -116,16 +111,18 @@ export default function SettingsFeature() {
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <Button variant="outline" className={BTN} onClick={() => setQuestionsFor(c.id)}>
+                    <Button variant="outline" size="sm" onClick={() => setQuestionsFor(c.id)}>
                       Questions
                     </Button>
-                    <Button variant="outline" className={BTN} onClick={() => setEditing(c)}>
+                    <Button variant="outline" size="sm" onClick={() => setEditing(c)}>
                       Edit
                     </Button>
                     <Button
                       variant="outline"
-                      className={BTN}
-                      onClick={() => db.categories.update(c.id, { archived: !c.archived })}
+                      size="sm"
+                      onClick={() =>
+                        setCategoryArchived(c.id, !c.archived).catch(logError("archive category"))
+                      }
                     >
                       {c.archived ? "Restore" : "Archive"}
                     </Button>
@@ -147,10 +144,10 @@ export default function SettingsFeature() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" className={BTN} onClick={exportJson}>
+              <Button variant="outline" size="sm" onClick={exportJson}>
                 Export JSON
               </Button>
-              <Button variant="outline" className={BTN} onClick={() => fileRef.current?.click()}>
+              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
                 Import JSON
               </Button>
               <input
@@ -198,21 +195,14 @@ function CategoryDialog({
   const [name, setName] = useState(category?.name ?? "");
 
   async function save() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    if (category) {
-      await db.categories.update(category.id, { name: trimmed });
-    } else {
-      const last = await db.categories.orderBy("order").last();
-      await db.categories.add({
-        id: crypto.randomUUID(),
-        name: trimmed,
-        icon: "folder",
-        order: (last?.order ?? 0) + 1,
-        archived: false,
-      });
+    if (!name.trim()) return;
+    try {
+      if (category) await renameCategory(category.id, name);
+      else await addCategory(name);
+      onClose();
+    } catch (error) {
+      logError("save category")(error);
     }
-    onClose();
   }
 
   return (
@@ -260,18 +250,13 @@ function QuestionsDialog({
   const [text, setText] = useState("");
 
   async function add() {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const last = await db.questions.orderBy("order").last();
-    await db.questions.add({
-      id: crypto.randomUUID(),
-      categoryId: category.id,
-      text: trimmed,
-      goodAnswer: "yes",
-      active: true,
-      order: (last?.order ?? 0) + 1,
-    });
-    setText("");
+    if (!text.trim()) return;
+    try {
+      await addQuestion(category.id, text);
+      setText("");
+    } catch (error) {
+      logError("add question")(error);
+    }
   }
 
   return (
@@ -296,9 +281,9 @@ function QuestionsDialog({
                   size="sm"
                   title="Which answer counts as good"
                   onClick={() =>
-                    db.questions.update(q.id, {
+                    updateQuestion(q.id, {
                       goodAnswer: q.goodAnswer === "yes" ? "no" : "yes",
-                    })
+                    }).catch(logError("update question"))
                   }
                 >
                   Good: {q.goodAnswer === "yes" ? "Yes" : "No"}
@@ -306,7 +291,11 @@ function QuestionsDialog({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => db.questions.update(q.id, { active: !q.active })}
+                  onClick={() =>
+                    updateQuestion(q.id, { active: !q.active }).catch(
+                      logError("update question")
+                    )
+                  }
                 >
                   {q.active ? "Hide" : "Show"}
                 </Button>
@@ -315,7 +304,7 @@ function QuestionsDialog({
                   size="sm"
                   onClick={() => {
                     if (window.confirm("Delete this question? Past answers are kept.")) {
-                      db.questions.delete(q.id);
+                      deleteQuestion(q.id).catch(logError("delete question"));
                     }
                   }}
                 >

@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Bell, Menu, Moon } from "lucide-react";
+import { Bell, Menu } from "lucide-react";
+import { ThemeToggle } from "./theme-toggle";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -31,9 +32,7 @@ export function Header({ onMenuClick }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-4">
-        <button aria-label="Toggle theme">
-          <Moon size={20} />
-        </button>
+        <ThemeToggle />
 
         <button aria-label="Notifications">
           <Bell size={20} />

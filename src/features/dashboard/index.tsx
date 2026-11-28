@@ -3,63 +3,77 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
+import type { DateKey } from "@/types";
+import { useLogicalToday } from "@/hooks/use-logical-today";
+import { parseDateKey } from "@/lib/dates";
+import { formatPercent, summarizeByCategory, summarizeDay, toPercent } from "@/lib/scoring";
+import { getActiveChecklist } from "@/lib/db/questions";
+import { getResponsesForDate } from "@/lib/db/responses";
+import { getReflection, hasReflectionContent } from "@/lib/db/reflections";
 import { Card, CardContent } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
-function pct(part: number, total: number) {
-  return total === 0 ? 0 : Math.round((part / total) * 100);
+export default function DashboardFeature() {
+  const today = useLogicalToday();
+  return today ? <Dashboard date={today} /> : null;
 }
 
-export default function DashboardFeature() {
+function Dashboard({ date }: { date: DateKey }) {
   const data = useLiveQuery(async () => {
-    const now = new Date();
-    const today = format(now, "yyyy-MM-dd");
-    const [categories, questions, responses, journal] = await Promise.all([
-      db.categories.orderBy("order").toArray(),
-      db.questions.orderBy("order").toArray(),
-      db.responses.where("date").equals(today).toArray(),
-      db.journals.where("date").equals(today).first(),
+    const [checklist, responses, reflection] = await Promise.all([
+      getActiveChecklist(),
+      getResponsesForDate(date),
+      getReflection(date),
     ]);
-    return { now, categories, questions, responses, journal };
-  }, []);
+    return { ...checklist, responses, reflection };
+  }, [date]);
 
   if (!data) return null;
 
-  const { now, categories, questions, responses, journal } = data;
-  const activeQuestions = questions.filter((q) => q.active);
-  const total = activeQuestions.length;
+  const { categories, questions, responses, reflection } = data;
+  const activeIds = new Set(questions.map((q) => q.id));
+  const summary = summarizeDay(responses, [...activeIds]);
+  const remaining = summary.unanswered ?? 0;
+  const hasReflection = hasReflectionContent(reflection);
 
-  const scored = responses.filter((r) => r.status !== "na");
-  const good = scored.filter((r) => r.status === r.goodAnswer);
-  const naCount = responses.length - scored.length;
-  const remaining = Math.max(total - responses.length, 0);
-  const score = pct(good.length, scored.length);
-
+  // Only today's active questions, in category order; every active category shown.
+  const performance = new Map(
+    summarizeByCategory(
+      responses.filter((r) => activeIds.has(r.questionId)),
+      categories.map((c) => c.id)
+    ).map((p) => [p.categoryId, p])
+  );
   const categoryStats = categories
-    .filter((c) => !c.archived)
+    .filter((c) => questions.some((q) => q.categoryId === c.id))
     .map((c) => {
-      const rs = scored.filter((r) => r.categoryId === c.id);
-      const g = rs.filter((r) => r.status === r.goodAnswer).length;
-      return { id: c.id, name: c.name, good: g, scored: rs.length };
+      const p = performance.get(c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        good: p?.good ?? 0,
+        scored: (p?.good ?? 0) + (p?.bad ?? 0),
+        score: p?.score ?? null,
+      };
     });
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        {format(now, "EEEE, d MMMM")}
+        {format(parseDateKey(date), "EEEE, d MMMM")}
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">Today&apos;s score</p>
-            <p className="text-4xl font-bold tracking-tight">{score}%</p>
-            <Progress value={score} />
+            <p className="text-4xl font-bold tracking-tight">
+              {formatPercent(summary.score)}
+            </p>
+            <Progress value={toPercent(summary.score) ?? 0} aria-label="Today's score" />
             <p className="text-xs text-muted-foreground">
-              {good.length} good answers out of {scored.length} scored
+              {summary.good} good answers out of {summary.good + summary.bad} scored
             </p>
           </CardContent>
         </Card>
@@ -68,11 +82,11 @@ export default function DashboardFeature() {
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">Answered</p>
             <p className="text-4xl font-bold tracking-tight">
-              {responses.length} / {total}
+              {summary.answered} / {summary.expected ?? 0}
             </p>
-            <Progress value={pct(responses.length, total)} />
+            <Progress value={toPercent(summary.completion) ?? 0} aria-label="Checklist completion" />
             <p className="text-xs text-muted-foreground">
-              {naCount} N/A · {remaining} left
+              {summary.na} N/A · {remaining} left
             </p>
           </CardContent>
         </Card>
@@ -81,12 +95,12 @@ export default function DashboardFeature() {
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">Journal</p>
             <p className="text-4xl font-bold tracking-tight">
-              {journal ? "Done" : "Not yet"}
+              {hasReflection ? "Done" : "Not yet"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {journal ? "Reflection saved for today" : "Reflect on your day"}
+              {hasReflection ? "Reflection saved for today" : "Reflect on your day"}
             </p>
-            {!journal && (
+            {!hasReflection && (
               <Link
                 href="/reflection"
                 className={cn(buttonVariants({ variant: "outline" }), "w-full")}
@@ -115,7 +129,7 @@ export default function DashboardFeature() {
                     {c.good}/{c.scored}
                   </span>
                 </div>
-                <Progress value={pct(c.good, c.scored)} />
+                <Progress value={toPercent(c.score) ?? 0} aria-label={`${c.name} score`} />
               </div>
             ))}
           </CardContent>

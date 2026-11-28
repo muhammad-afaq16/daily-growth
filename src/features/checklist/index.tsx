@@ -2,58 +2,51 @@
 
 import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
-import type { Question, DailyResponse } from "@/types";
+import type { AnswerStatus, DateKey } from "@/types";
+import { useLogicalToday } from "@/hooks/use-logical-today";
+import { parseDateKey } from "@/lib/dates";
+import { summarizeDay } from "@/lib/scoring";
+import { getActiveChecklist } from "@/lib/db/questions";
+import { getResponsesForDate, recordAnswer } from "@/lib/db/responses";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
-type Status = DailyResponse["status"];
-
-const OPTIONS: { value: Status; label: string }[] = [
+const OPTIONS: { value: AnswerStatus; label: string }[] = [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
   { value: "na", label: "N/A" },
 ];
 
 export default function ChecklistFeature() {
-  // Read the date inside the query so it only runs in the browser.
+  const today = useLogicalToday();
+  return today ? <Checklist date={today} /> : null;
+}
+
+function Checklist({ date }: { date: DateKey }) {
   const data = useLiveQuery(async () => {
-    const now = new Date();
-    const today = format(now, "yyyy-MM-dd");
-    const [categories, questions, responses] = await Promise.all([
-      db.categories.orderBy("order").toArray(),
-      db.questions.orderBy("order").toArray(),
-      db.responses.where("date").equals(today).toArray(),
+    const [checklist, responses] = await Promise.all([
+      getActiveChecklist(),
+      getResponsesForDate(date),
     ]);
-    return { now, today, categories, questions, responses };
-  }, []);
+    return { ...checklist, responses };
+  }, [date]);
 
   if (!data) return null;
 
-  const { now, today, categories, questions, responses } = data;
-  const active = questions.filter((q) => q.active);
+  const { categories, questions, responses } = data;
   const statusById = new Map(responses.map((r) => [r.questionId, r.status]));
-  const answered = active.filter((q) => statusById.has(q.id)).length;
-  const percent = active.length ? (answered / active.length) * 100 : 0;
+  const summary = summarizeDay(responses, questions.map((q) => q.id));
+  const percent = (summary.completion ?? 0) * 100;
 
-  async function answer(q: Question, status: Status) {
-    const category = categories.find((c) => c.id === q.categoryId);
-    await db.responses.put({
-      id: `${today}_${q.id}`,
-      date: today,
-      questionId: q.id,
-      questionText: q.text,
-      categoryId: q.categoryId,
-      categoryName: category?.name ?? "",
-      goodAnswer: q.goodAnswer,
-      status,
+  function answer(questionId: string, status: AnswerStatus) {
+    recordAnswer(date, questionId, status).catch((error: unknown) => {
+      console.error("Failed to save answer", error);
     });
   }
 
   const groups = categories
-    .filter((c) => !c.archived)
-    .map((c) => ({ category: c, items: active.filter((q) => q.categoryId === c.id) }))
+    .map((c) => ({ category: c, items: questions.filter((q) => q.categoryId === c.id) }))
     .filter((g) => g.items.length > 0);
 
   return (
@@ -81,8 +74,9 @@ export default function ChecklistFeature() {
                             key={o.value}
                             variant={current === o.value ? "default" : "outline"}
                             aria-pressed={current === o.value}
-                            onClick={() => answer(q, o.value)}
-                            className="h-8.5 w-15.5 text-xs font-semibold"
+                            onClick={() => answer(q.id, o.value)}
+                            size="sm"
+                            className="w-16"
                           >
                             {o.label}
                           </Button>
@@ -100,12 +94,12 @@ export default function ChecklistFeature() {
       <Card className="lg:sticky lg:top-4">
         <CardContent className="space-y-3">
           <h2 className="text-base font-semibold">
-            Today, {format(now, "d MMMM")}
+            Today, {format(parseDateKey(date), "d MMMM")}
           </h2>
           <p className="text-4xl font-bold tracking-tight">
-            {answered} / {active.length}
+            {summary.answered} / {summary.expected ?? 0}
           </p>
-          <Progress value={percent} />
+          <Progress value={percent} aria-label="Checklist completion" />
           <p className="text-xs text-muted-foreground">
             Answers are saved automatically.
           </p>

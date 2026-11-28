@@ -1,15 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import {
-  eachDayOfInterval,
-  format,
-  startOfMonth,
-  startOfWeek,
-} from "date-fns";
+import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
-import type { DailyResponse } from "@/types";
+import type { DailyResponse, DateKey } from "@/types";
+import { useLogicalToday } from "@/hooks/use-logical-today";
+import { eachDateKey, getMonthRange, getWeekRange, parseDateKey } from "@/lib/dates";
+import {
+  averageOf,
+  formatPercent,
+  mostMissed,
+  summarizeByCategory,
+  summarizeDay,
+  toPercent,
+} from "@/lib/scoring";
+import { getCategories } from "@/lib/db/categories";
+import { getResponsesInRange } from "@/lib/db/responses";
+import { getSettings } from "@/lib/db/settings";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -19,82 +26,52 @@ type Range = "week" | "month";
 
 const BAR_AREA = 200; // px, equals 100%
 
-function pct(part: number, total: number) {
-  return total === 0 ? 0 : Math.round((part / total) * 100);
+export default function AnalyticsFeature() {
+  const today = useLogicalToday();
+  return today ? <Analytics today={today} /> : null;
 }
 
-const isScored = (r: DailyResponse) => r.status !== "na";
-const isGood = (r: DailyResponse) => r.status === r.goodAnswer;
-
-export default function AnalyticsFeature() {
+function Analytics({ today }: { today: DateKey }) {
   const [range, setRange] = useState<Range>("week");
 
-  // Read the date inside the query so it only runs in the browser.
   const data = useLiveQuery(async () => {
-    const now = new Date();
-    const start =
-      range === "week"
-        ? startOfWeek(now, { weekStartsOn: 1 })
-        : startOfMonth(now);
-    const startKey = format(start, "yyyy-MM-dd");
-    const endKey = format(now, "yyyy-MM-dd");
-    const responses = await db.responses
-      .where("date")
-      .between(startKey, endKey, true, true)
-      .toArray();
-    return { start, now, responses };
-  }, [range]);
+    const settings = await getSettings();
+    const period =
+      range === "week" ? getWeekRange(today, settings.weekStartsOn) : getMonthRange(today);
+    // Up to today only; the rest of the period hasn't happened yet.
+    const shown = { start: period.start, end: today };
+    const [responses, categories] = await Promise.all([
+      getResponsesInRange(shown),
+      getCategories(),
+    ]);
+    return { shown, responses, categoryOrder: categories.map((c) => c.id) };
+  }, [range, today]);
 
   if (!data) return null;
 
-  const { start, now, responses } = data;
-  const days = eachDayOfInterval({ start, end: now });
+  const { shown, responses, categoryOrder } = data;
+  const days = eachDateKey(shown);
 
-  const byDate = new Map<string, DailyResponse[]>();
+  const byDate = new Map<DateKey, DailyResponse[]>();
   for (const r of responses) {
     byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
   }
 
-  const daily = days.map((d) => {
-    const rs = (byDate.get(format(d, "yyyy-MM-dd")) ?? []).filter(isScored);
-    return {
-      date: d,
-      score: rs.length ? pct(rs.filter(isGood).length, rs.length) : null,
-    };
-  });
-  const recorded = daily.filter((d) => d.score !== null);
-  const average = recorded.length
-    ? Math.round(
-        recorded.reduce((sum, d) => sum + (d.score ?? 0), 0) / recorded.length
-      )
-    : 0;
+  // Score only needs the answers themselves, so the expected set isn't required.
+  const scores = days.map((date) => summarizeDay(byDate.get(date) ?? [], null).score);
+  const daily = days.map((date, i) => ({ date, score: toPercent(scores[i]) }));
+  const average = averageOf(scores);
+  const categories = summarizeByCategory(responses, categoryOrder).filter(
+    (c) => c.score !== null
+  );
+  const needsAttention = mostMissed(responses, 5);
 
-  const categories = new Map<string, { name: string; good: number; total: number }>();
-  const missed = new Map<string, { text: string; days: number }>();
-  for (const r of responses.filter(isScored)) {
-    const c = categories.get(r.categoryId) ?? {
-      name: r.categoryName,
-      good: 0,
-      total: 0,
-    };
-    c.total += 1;
-    if (isGood(r)) c.good += 1;
-    categories.set(r.categoryId, c);
-
-    if (!isGood(r)) {
-      const m = missed.get(r.questionId) ?? { text: r.questionText, days: 0 };
-      m.days += 1;
-      missed.set(r.questionId, m);
-    }
-  }
-  const needsAttention = [...missed.values()]
-    .sort((a, b) => b.days - a.days)
-    .slice(0, 5);
-
+  const start = parseDateKey(shown.start);
+  const end = parseDateKey(shown.end);
   const rangeLabel =
-    format(start, "d") === format(now, "d")
-      ? format(now, "d MMMM")
-      : `${format(start, "d")}–${format(now, "d MMMM")}`;
+    shown.start === shown.end
+      ? format(end, "d MMMM")
+      : `${format(start, "d")}–${format(end, "d MMMM")}`;
   const dense = days.length > 10;
 
   return (
@@ -106,7 +83,8 @@ export default function AnalyticsFeature() {
             variant={range === r ? "default" : "outline"}
             aria-pressed={range === r}
             onClick={() => setRange(r)}
-            className="h-8.5 px-4 text-xs font-semibold capitalize"
+            size="sm"
+            className="capitalize"
           >
             {r}
           </Button>
@@ -123,7 +101,7 @@ export default function AnalyticsFeature() {
             <div className={cn("flex items-end", dense ? "gap-1" : "gap-6")}>
               {daily.map((d) => (
                 <div
-                  key={d.date.toISOString()}
+                  key={d.date}
                   className="flex min-w-0 flex-1 flex-col items-center gap-1"
                 >
                   <span className={cn("text-sm", dense && "text-[10px]")}>
@@ -139,7 +117,7 @@ export default function AnalyticsFeature() {
                     />
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {dense ? format(d.date, "d") : format(d.date, "EEE")}
+                    {format(parseDateKey(d.date), dense ? "d" : "EEE")}
                   </span>
                 </div>
               ))}
@@ -150,7 +128,7 @@ export default function AnalyticsFeature() {
         <Card>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">Average of daily scores</p>
-            <p className="text-4xl font-bold tracking-tight">{average}%</p>
+            <p className="text-4xl font-bold tracking-tight">{formatPercent(average)}</p>
             <p className="text-xs text-muted-foreground">
               {range === "week" ? "This week so far" : "This month so far"}
             </p>
@@ -162,18 +140,18 @@ export default function AnalyticsFeature() {
         <Card>
           <CardContent className="space-y-4">
             <h2 className="text-base font-semibold">By category</h2>
-            {categories.size === 0 && (
+            {categories.length === 0 && (
               <p className="text-sm text-muted-foreground">No data yet.</p>
             )}
-            {[...categories.entries()].map(([id, c]) => (
-              <div key={id} className="space-y-1.5">
+            {categories.map((c) => (
+              <div key={c.categoryId} className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span>{c.name}</span>
+                  <span>{c.categoryName}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {pct(c.good, c.total)}%
+                    {formatPercent(c.score)}
                   </span>
                 </div>
-                <Progress value={pct(c.good, c.total)} />
+                <Progress value={toPercent(c.score) ?? 0} aria-label={`${c.categoryName} score`} />
               </div>
             ))}
           </CardContent>
@@ -186,10 +164,10 @@ export default function AnalyticsFeature() {
               <p className="text-sm text-muted-foreground">Nothing missed.</p>
             )}
             {needsAttention.map((m) => (
-              <div key={m.text} className="flex justify-between gap-3 text-sm">
-                <span>{m.text}</span>
+              <div key={m.questionId} className="flex justify-between gap-3 text-sm">
+                <span>{m.questionText}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  missed {m.days} {m.days === 1 ? "day" : "days"}
+                  missed {m.count} {m.count === 1 ? "day" : "days"}
                 </span>
               </div>
             ))}

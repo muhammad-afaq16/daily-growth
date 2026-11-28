@@ -1,0 +1,117 @@
+My Daily Growth – Daily Questions
+1. Deen & Salah
+1. Did I perform all five obligatory prayers today?
+2. Did I perform Fajr on time?
+3. Did I perform my prayers with concentration (Khushu)?
+4. Did I pray in congregation whenever reasonably possible?
+5. Did I read the Holy Quran today?
+6. Did I practice correct Quran pronunciation or Tajweed?
+7. Did I recite my morning and evening Adhkar?
+8. Did I make sincere Dua today?
+9. Did I remember Allah throughout my day?
+10. Did I avoid intentionally delaying my prayers?
+2. Haya & Character
+1. Did I lower my gaze from inappropriate things?
+2. Did I maintain modesty in my thoughts and actions?
+3. Did I avoid looking at inappropriate content?
+4. Did I avoid unnecessary interaction with non-Mahram women?
+5. Did I maintain appropriate boundaries?
+6. Did I avoid backbiting (Gheebah)?
+7. Did I avoid lying, even in small matters?
+8. Did I speak respectfully to everyone?
+9. Did I control my anger?
+10. Did I avoid judging or mocking others?
+11. Did I maintain humility instead of showing off?
+12. Did I protect other people's privacy and dignity?
+3. Self-Control & Discipline
+1. Did I control my desires and temptations?
+2. Did I avoid unnecessary scrolling on social media?
+3. Did I avoid wasting time on useless activities?
+4. Did I control my impulsive reactions?
+5. Did I avoid procrastination?
+6. Did I stay away from habits I am trying to quit?
+7. Did I maintain discipline even when I didn't feel motivated?
+8. Did I use my free time productively?
+9. Did I avoid making excuses for my mistakes?
+10. Did I take responsibility for my actions?
+4. Career & Coding
+1. Did I give my best effort at work today?
+2. Did I learn something new technically?
+3. Did I improve my programming skills?
+4. Did I understand the concepts behind the code I wrote?
+5. Did I solve a problem independently?
+6. Did I avoid blindly copying code without understanding it?
+7. Did I work on my personal development project?
+8. Did I read technical documentation or explore something new?
+9. Did I use my working hours productively?
+10. Did I take responsibility for the quality of my work?
+5. Discipline & Time Management
+1. Did I wake up at my intended time?
+2. Did I start my day without unnecessary delays?
+3. Did I follow my daily routine?
+4. Did I complete my most important tasks?
+5. Did I avoid unnecessary distractions?
+6. Did I manage my time wisely?
+7. Did I maintain consistency in my commitments?
+8. Did I prepare for tomorrow?
+9. Did I avoid staying awake unnecessarily late?
+10. Did I maintain a healthy balance between work and personal life?
+6. Parents & Family
+1. Did I speak respectfully to my parents?
+2. Did I help my parents whenever needed?
+3. Did I avoid raising my voice at my parents?
+4. Did I spend quality time with my family?
+5. Did I check whether my parents needed anything?
+6. Did I show patience with family members?
+7. Did I avoid unnecessary arguments?
+8. Did I make Dua for my parents?
+7. Health & Physical Well-being
+1. Did I eat healthy and nutritious food?
+2. Did I drink enough water?
+3. Did I avoid unnecessary junk food?
+4. Did I exercise or engage in physical activity?
+5. Did I maintain proper personal hygiene?
+6. Did I get sufficient sleep?
+7. Did I take care of my physical appearance?
+8. Did I avoid neglecting my health?
+8. Honesty & Accountability
+1. Was I honest in everything I said and did?
+2. Did I fulfill my promises?
+3. Did I complete my responsibilities sincerely?
+4. Did I admit my mistakes instead of hiding them?
+5. Did I treat everyone fairly?
+6. Did I avoid taking advantage of anyone?
+7. Did I respect other people's time?
+8. Did I fulfill any financial or other obligations due today?
+
+Daily reflection questions
+These should be separate from your Yes/No checklist. They require written answers.
+Question	Purpose
+What was my biggest achievement today?	Recognize progress
+What was my biggest failure today?	Identify weaknesses
+Where did I disappoint myself?	Honest accountability
+What triggered my negative behavior?	Understand triggers
+What did I learn today?	Personal growth
+What am I grateful for today?	Gratitude
+Did I hurt anyone knowingly or unknowingly?	Self-awareness
+What could I have done better?	Improvement
+What is one thing I should stop doing?	Eliminate bad habits
+What is one thing I should start doing?	Build good habits
+What is my main goal for tomorrow?	Take action
+
+Suggested application categories
+For your database, I'd initially use these eight categories:
+Category	Questions
+Deen & Salah	10
+Haya & Character	12
+Self-Control & Discipline	10
+Career & Coding	10
+Time Management	10
+Parents & Family	8
+Health & Physical Well-being	8
+Honesty & Accountability	8
+Total	76
+
+My recommendation: Don't activate all 76 questions immediately. Start with around 25–30 questions that genuinely matter to your daily life. You can gradually introduce the rest.
+
+Also, keep N/A as an option. Some questions won't be relevant every day.

@@ -12,7 +12,12 @@ import {
 } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
+import type { DateKey } from "@/types";
+import { useLogicalToday } from "@/hooks/use-logical-today";
+import { parseDateKey, toDateKey } from "@/lib/dates";
+import { formatPercent, summarizeDay } from "@/lib/scoring";
 import { db } from "@/lib/db";
+import { hasReflectionContent } from "@/lib/db/reflections";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -20,31 +25,39 @@ import { cn } from "@/lib/utils";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function HistoryFeature() {
+  const today = useLogicalToday();
+  return today ? <History today={today} /> : null;
+}
+
+function History({ today }: { today: DateKey }) {
   const [month, setMonth] = useState<Date | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<"checklist" | "journal" | null>(null);
 
-  // Read the date inside the query so it only runs in the browser.
+  // TODO(Phase 6): query only the visible month instead of every record.
   const data = useLiveQuery(async () => {
-    const now = new Date();
-    const [responses, journals] = await Promise.all([
+    const [responses, reflections, days] = await Promise.all([
       db.responses.toArray(),
-      db.journals.toArray(),
+      db.reflections.toArray(),
+      db.days.toArray(),
     ]);
-    return { now, today: format(now, "yyyy-MM-dd"), responses, journals };
+    return { responses, reflections, days };
   }, []);
 
   if (!data) return null;
 
-  const { now, today, responses, journals } = data;
-  const shownMonth = month ?? startOfMonth(now);
+  const { responses, reflections, days: dayRecords } = data;
+  const shownMonth = month ?? startOfMonth(parseDateKey(today));
   const selected = picked ?? today;
 
   const byDate = new Map<string, typeof responses>();
   for (const r of responses) {
     byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
   }
-  const journalByDate = new Map(journals.map((j) => [j.date, j]));
+  const journalByDate = new Map(
+    reflections.filter(hasReflectionContent).map((j) => [j.date, j])
+  );
+  const dayRecordByDate = new Map(dayRecords.map((d) => [d.date, d]));
   const firstRecorded = [...byDate.keys()].sort()[0];
 
   const days = eachDayOfInterval({
@@ -54,11 +67,12 @@ export default function HistoryFeature() {
   const blanks = getISODay(days[0]) - 1;
 
   const dayResponses = byDate.get(selected) ?? [];
-  const scored = dayResponses.filter((r) => r.status !== "na");
-  const good = scored.filter((r) => r.status === r.goodAnswer).length;
-  const score = scored.length ? Math.round((good / scored.length) * 100) : 0;
+  const summary = summarizeDay(
+    dayResponses,
+    dayRecordByDate.get(selected)?.questionIds ?? null
+  );
   const journal = journalByDate.get(selected);
-  const selectedDate = new Date(`${selected}T00:00:00`);
+  const selectedDate = parseDateKey(selected);
 
   function select(date: string) {
     setPicked(date);
@@ -104,7 +118,7 @@ export default function HistoryFeature() {
               <span key={`b${i}`} />
             ))}
             {days.map((d) => {
-              const key = format(d, "yyyy-MM-dd");
+              const key = toDateKey(d);
               const recorded = byDate.has(key);
               const isFuture = key > today;
               const missing =
@@ -145,20 +159,22 @@ export default function HistoryFeature() {
           <h2 className="text-base font-semibold">
             {format(selectedDate, "EEEE, d MMMM")}
           </h2>
-          <Row label="Score" value={scored.length ? `${score}%` : "—"} />
+          <Row label="Score" value={formatPercent(summary.score)} />
           <Row
             label="Checklist"
             value={
-              dayResponses.length
-                ? `${dayResponses.length} answered`
-                : "Not answered"
+              !dayResponses.length
+                ? "Not answered"
+                : summary.expected === null
+                  ? `${dayResponses.length} answered`
+                  : `${summary.answered} / ${summary.expected} answered`
             }
           />
           <Row label="Journal" value={journal ? "Written" : "Not written"} />
 
           <div className="space-y-2 pt-1">
             <Button
-              className="h-8.5 w-full"
+              className="w-full"
               disabled={!dayResponses.length}
               onClick={() => setView(view === "checklist" ? null : "checklist")}
             >
@@ -166,7 +182,7 @@ export default function HistoryFeature() {
             </Button>
             <Button
               variant="outline"
-              className="h-8.5 w-full"
+              className="w-full"
               disabled={!journal}
               onClick={() => setView(view === "journal" ? null : "journal")}
             >
