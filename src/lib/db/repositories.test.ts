@@ -4,8 +4,18 @@ import { db } from "./index";
 import { addCategory, setCategoryArchived } from "./categories";
 import { getDayRecord } from "./days";
 import { addQuestion, deleteQuestion, getActiveChecklist, getQuestionBank, updateQuestion } from "./questions";
-import { getReflection, hasReflectionContent, saveReflection } from "./reflections";
-import { getResponsesForDate, recordAnswer } from "./responses";
+import type { Reflection } from "@/types";
+import { REFLECTION_PROMPTS } from "@/lib/reflection-prompts";
+import {
+  REFLECTION_FIELDS,
+  emptyReflectionFields,
+  getReflection,
+  hasReflectionContent,
+  saveReflection,
+} from "./reflections";
+import { getChecklistForDate } from "./checklist";
+import { getFirstRecordedDate } from "./history";
+import { clearAnswer, getResponsesForDate, recordAnswer } from "./responses";
 import { getLogicalToday, getSettings, updateSettings } from "./settings";
 
 /** Saturday 28 Nov 2026, 10 PM local. */
@@ -89,6 +99,32 @@ describe("recordAnswer", () => {
     await expect(recordAnswer(TODAY, "deen-salah-01", "yes")).rejects.toThrow(/no longer exists/);
   });
 
+  it("clearAnswer returns a question to unanswered without touching the day's set", async () => {
+    await recordAnswer(TODAY, "deen-salah-01", "yes");
+    await clearAnswer(TODAY, "deen-salah-01");
+    expect(await getResponsesForDate(TODAY)).toHaveLength(0);
+    expect((await getDayRecord(TODAY))?.questionIds).toHaveLength(28);
+    await expect(clearAnswer("not-a-date", "deen-salah-01")).rejects.toThrow(RangeError);
+  });
+
+  it("getChecklistForDate shows yesterday's own questions after the bank changes", async () => {
+    vi.setSystemTime(new Date(2026, 10, 27, 22, 0));
+    await recordAnswer("2026-11-27", "deen-salah-01", "yes");
+    vi.setSystemTime(NIGHT);
+    await updateQuestion("deen-salah-01", { active: false });
+    await updateQuestion("deen-salah-04", { active: true });
+
+    const yesterday = await getChecklistForDate("2026-11-27");
+    expect(yesterday.isToday).toBe(false);
+    expect(yesterday.questionIds).toContain("deen-salah-01");
+    expect(yesterday.questionIds).not.toContain("deen-salah-04");
+
+    const today = await getChecklistForDate(TODAY);
+    expect(today.isToday).toBe(true);
+    expect(today.questionIds).not.toContain("deen-salah-01");
+    expect(today.questionIds).toContain("deen-salah-04");
+  });
+
   it("keeps the original snapshot when the question is edited later", async () => {
     await recordAnswer(TODAY, "deen-salah-01", "yes");
     await updateQuestion("deen-salah-01", { text: "Edited text", goodAnswer: "no" });
@@ -141,6 +177,25 @@ describe("question bank changes", () => {
     expect(await getResponsesForDate(TODAY)).toHaveLength(1);
   });
 
+  it("deleting a question frees past days where it was never answered", async () => {
+    vi.setSystemTime(new Date(2026, 10, 26, 22, 0));
+    await recordAnswer("2026-11-26", "deen-salah-01", "yes"); // 02 left unanswered
+    vi.setSystemTime(new Date(2026, 10, 27, 22, 0));
+    await recordAnswer("2026-11-27", "deen-salah-02", "no"); // 02 answered here
+    vi.setSystemTime(NIGHT);
+
+    await deleteQuestion("deen-salah-02");
+    expect((await getDayRecord("2026-11-26"))?.questionIds).not.toContain("deen-salah-02");
+    expect((await getDayRecord("2026-11-27"))?.questionIds).toContain("deen-salah-02");
+  });
+
+  it("finds the first recorded day across answers and reflections", async () => {
+    expect(await getFirstRecordedDate()).toBeNull();
+    await recordAnswer(TODAY, "deen-salah-01", "yes");
+    await saveReflection("2026-11-20", { ...emptyReflectionFields(), gratitude: "x" });
+    expect(await getFirstRecordedDate()).toBe("2026-11-20");
+  });
+
   it("adds categories and questions with validation and per-category order", async () => {
     await expect(addCategory("   ")).rejects.toThrow(/required/);
     const category = await addCategory("  Quran Study ");
@@ -156,7 +211,7 @@ describe("question bank changes", () => {
 
 describe("reflections", () => {
   it("upserts by date and keeps createdAt", async () => {
-    const fields = { achievement: "Prayed Fajr", failure: "", triggers: "", lessons: "", gratitude: "", tomorrowGoal: "" };
+    const fields = { ...emptyReflectionFields(), achievement: "Prayed Fajr" };
     await saveReflection(TODAY, fields);
     const first = await getReflection(TODAY);
     vi.setSystemTime(new Date(2026, 10, 28, 23, 0));
@@ -167,6 +222,29 @@ describe("reflections", () => {
     expect(second?.createdAt).toBe(first?.createdAt);
     expect(second?.updatedAt).toBeGreaterThan(first?.updatedAt ?? 0);
     expect(second?.lessons).toBe("Line 1\nLine 2");
+  });
+
+  it("reads older rows without the newer fields as empty strings", async () => {
+    // A row as stored before `stopDoing`, `hurtOthers`, … existed.
+    await db.reflections.put({
+      date: TODAY,
+      achievement: "Old entry",
+      failure: "",
+      triggers: "",
+      lessons: "",
+      gratitude: "",
+      tomorrowGoal: "Goal",
+      createdAt: null,
+      updatedAt: null,
+    } as unknown as Reflection);
+    const reflection = await getReflection(TODAY);
+    expect(reflection).toMatchObject({ achievement: "Old entry", tomorrowGoal: "Goal", stopDoing: "", hurtOthers: "" });
+  });
+
+  it("the prompt list covers every reflection field exactly once", () => {
+    const keys = REFLECTION_PROMPTS.map((p) => p.key);
+    expect([...keys].sort()).toEqual([...REFLECTION_FIELDS].sort());
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("whitespace-only reflections count as empty", () => {

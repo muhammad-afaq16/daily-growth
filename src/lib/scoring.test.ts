@@ -4,6 +4,7 @@ import {
   averageOf,
   formatPercent,
   mostMissed,
+  pointChange,
   ratio,
   summarizeByCategory,
   summarizeDay,
@@ -154,8 +155,34 @@ describe("mostMissed", () => {
       5
     );
     expect(result).toEqual([
-      { questionId: "a", questionText: "Question a", count: 2 },
-      { questionId: "b", questionText: "Question b", count: 1 },
+      { questionId: "a", questionText: "Question a", count: 2, scored: 2 },
+      { questionId: "b", questionText: "Question b", count: 1, scored: 1 },
     ]);
+  });
+
+  it("reports the denominator, ignores N/A, and can drop one-off misses", () => {
+    const result = mostMissed(
+      [
+        response("a", "no", { date: "2026-11-01" }),
+        response("a", "yes", { date: "2026-11-02" }),
+        response("a", "na", { date: "2026-11-03" }),
+        response("a", "no", { date: "2026-11-04" }),
+        response("b", "no"),
+      ],
+      5,
+      { minCount: 2 }
+    );
+    expect(result).toEqual([{ questionId: "a", questionText: "Question a", count: 2, scored: 3 }]);
+  });
+});
+
+describe("pointChange", () => {
+  it("compares in whole percentage points", () => {
+    expect(pointChange(0.74, 0.68)).toBe(6);
+    expect(pointChange(0.5, 0.625)).toBe(-13);
+  });
+  it("is null when either side has no data", () => {
+    expect(pointChange(null, 0.5)).toBeNull();
+    expect(pointChange(0.5, null)).toBeNull();
   });
 });

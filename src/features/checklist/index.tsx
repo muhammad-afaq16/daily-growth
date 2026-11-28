@@ -1,110 +1,208 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
+import { ListChecks } from "lucide-react";
 import type { AnswerStatus, DateKey } from "@/types";
-import { useLogicalToday } from "@/hooks/use-logical-today";
+import { useDateParam } from "@/hooks/use-date-param";
 import { parseDateKey } from "@/lib/dates";
 import { summarizeDay } from "@/lib/scoring";
-import { getActiveChecklist } from "@/lib/db/questions";
-import { getResponsesForDate, recordAnswer } from "@/lib/db/responses";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { getChecklistForDate, type ChecklistData } from "@/lib/db/checklist";
+import { clearAnswer, recordAnswer } from "@/lib/db/responses";
+import { Alert } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CategorySection, questionElementId } from "./category-section";
+import { ChecklistProgressBar } from "./progress-bar";
+import { useSaveQueue } from "./use-save-queue";
 
-const OPTIONS: { value: AnswerStatus; label: string }[] = [
-  { value: "yes", label: "Yes" },
-  { value: "no", label: "No" },
-  { value: "na", label: "N/A" },
-];
-
+/**
+ * Shows `?date=yyyy-MM-dd` (past days) or today.
+ * Must be rendered inside <Suspense> because it reads search params.
+ */
 export default function ChecklistFeature() {
-  const today = useLogicalToday();
-  return today ? <Checklist date={today} /> : null;
+  const { date, today, setDate } = useDateParam();
+  if (!date || !today) return <ChecklistSkeleton />;
+  // Keyed by date: collapse state and save status start fresh for each day.
+  return <Checklist key={date} date={date} today={today} onDateChange={setDate} />;
 }
 
-function Checklist({ date }: { date: DateKey }) {
-  const data = useLiveQuery(async () => {
-    const [checklist, responses] = await Promise.all([
-      getActiveChecklist(),
-      getResponsesForDate(date),
-    ]);
-    return { ...checklist, responses };
-  }, [date]);
+function Checklist({
+  date,
+  today,
+  onDateChange,
+}: {
+  date: DateKey;
+  today: DateKey;
+  onDateChange: (date: DateKey) => void;
+}) {
+  const data = useLiveQuery(() => getChecklistForDate(date), [date]);
+  const save = useSaveQueue();
+  const [collapsed, setCollapsed] = useState<Set<string> | null>(null);
 
-  if (!data) return null;
+  // Decide the initial collapse state once, when data first arrives:
+  // finished categories start collapsed. Later completions don't auto-collapse
+  // (content jumping while you tap would be disorienting).
+  if (data && collapsed === null) setCollapsed(initiallyCollapsed(data));
 
-  const { categories, questions, responses } = data;
-  const statusById = new Map(responses.map((r) => [r.questionId, r.status]));
-  const summary = summarizeDay(responses, questions.map((q) => q.id));
-  const percent = (summary.completion ?? 0) * 100;
+  if (!data || collapsed === null) return <ChecklistSkeleton />;
 
-  function answer(questionId: string, status: AnswerStatus) {
-    recordAnswer(date, questionId, status).catch((error: unknown) => {
-      console.error("Failed to save answer", error);
+  const statusById = new Map(data.responses.map((r) => [r.questionId, r.status]));
+  const summary = summarizeDay(data.responses, data.questionIds);
+  const nextUnanswered = data.groups
+    .flatMap((g) => g.questions.map((q) => ({ questionId: q.id, categoryId: g.category.id })))
+    .find((q) => !statusById.has(q.questionId));
+
+  function answer(questionId: string, status: AnswerStatus | null) {
+    save.run(() => (status ? recordAnswer(date, questionId, status) : clearAnswer(date, questionId)));
+  }
+
+  function toggle(categoryId: string) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
     });
   }
 
-  const groups = categories
-    .map((c) => ({ category: c, items: questions.filter((q) => q.categoryId === c.id) }))
-    .filter((g) => g.items.length > 0);
+  function jumpTo(target: { questionId: string; categoryId: string }) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      next.delete(target.categoryId);
+      return next;
+    });
+    // Wait for the section to expand before scrolling and focusing.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const row = document.getElementById(questionElementId(target.questionId));
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        row?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+        row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+      })
+    );
+  }
+
+  const allIds = data.groups.map((g) => g.category.id);
+  const anyCollapsed = allIds.some((id) => collapsed.has(id));
+  const isToday = date === today;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[1fr_300px]">
-      <div className="space-y-5">
-        {groups.length === 0 && (
-          <p className="text-sm text-muted-foreground">No questions yet.</p>
-        )}
-        {groups.map(({ category, items }) => (
-          <Card key={category.id}>
-            <CardContent>
-              <h2 className="mb-2 text-base font-semibold">{category.name}</h2>
-              <ul className="divide-y border-t">
-                {items.map((q) => {
-                  const current = statusById.get(q.id);
-                  return (
-                    <li
-                      key={q.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-2"
-                    >
-                      <span className="text-sm">{q.text}</span>
-                      <div className="flex gap-2">
-                        {OPTIONS.map((o) => (
-                          <Button
-                            key={o.value}
-                            variant={current === o.value ? "default" : "outline"}
-                            aria-pressed={current === o.value}
-                            onClick={() => answer(q.id, o.value)}
-                            size="sm"
-                            className="w-16"
-                          >
-                            {o.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+    <div className="flex flex-col gap-4">
+      <ChecklistProgressBar
+        date={date}
+        today={today}
+        summary={summary}
+        saveStatus={save.status}
+        onRetry={save.error?.retry}
+        onDateChange={onDateChange}
+        onNextUnanswered={nextUnanswered ? () => jumpTo(nextUnanswered) : null}
+      />
 
-      <Card className="lg:sticky lg:top-4">
-        <CardContent className="space-y-3">
-          <h2 className="text-base font-semibold">
-            Today, {format(parseDateKey(date), "d MMMM")}
-          </h2>
-          <p className="text-4xl font-bold tracking-tight">
-            {summary.answered} / {summary.expected ?? 0}
-          </p>
-          <Progress value={percent} aria-label="Checklist completion" />
-          <p className="text-xs text-muted-foreground">
-            Answers are saved automatically.
-          </p>
-        </CardContent>
-      </Card>
+      {!isToday && (
+        <Alert tone="info" title={`Editing ${format(parseDateKey(date), "EEEE, d MMMM")}`}>
+          Changes update that day&apos;s record.{" "}
+          <button
+            type="button"
+            onClick={() => onDateChange(today)}
+            className="cursor-pointer font-medium text-foreground underline underline-offset-4"
+          >
+            Back to today
+          </button>
+        </Alert>
+      )}
+
+      {save.status === "error" && save.error && (
+        <Alert tone="destructive" title="Your last answer wasn't saved">
+          {save.error.message} Tap Retry above, or answer again.
+        </Alert>
+      )}
+
+      {data.groups.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={ListChecks}
+            title="No questions for this day"
+            description="Choose which questions belong on your nightly checklist in Settings."
+            action={
+              <Link href="/settings" className={buttonVariants({ size: "sm" })}>
+                Open settings
+              </Link>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCollapsed(anyCollapsed ? new Set() : new Set(allIds))}
+            >
+              {anyCollapsed ? "Expand all" : "Collapse all"}
+            </Button>
+          </div>
+          {data.groups.map((group) => (
+            <CategorySection
+              key={group.category.id}
+              group={group}
+              statusById={statusById}
+              open={!collapsed.has(group.category.id)}
+              onToggle={() => toggle(group.category.id)}
+              onAnswer={answer}
+            />
+          ))}
+        </>
+      )}
+
+      {summary.isComplete && (
+        <Alert tone="success" title={`All ${summary.expected} questions answered`}>
+          {isToday ? (
+            <>
+              Thank you for being honest with yourself.{" "}
+              <Link href="/reflection" className="font-medium text-foreground underline underline-offset-4">
+                Reflect on your day
+              </Link>
+            </>
+          ) : (
+            "This day's checklist is complete."
+          )}
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+function initiallyCollapsed(data: ChecklistData): Set<string> {
+  const answered = new Set(data.responses.map((r) => r.questionId));
+  return new Set(
+    data.groups
+      .filter((g) => g.questions.every((q) => answered.has(q.id)))
+      .map((g) => g.category.id)
+  );
+}
+
+export function ChecklistSkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy aria-label="Loading checklist">
+      <div className="flex flex-col gap-3 border-b pb-3">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-1.5 w-full" />
+      </div>
+      {[0, 1, 2].map((i) => (
+        <Card key={i} className="gap-3">
+          <div className="flex flex-col gap-3 px-4 sm:px-5">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-1 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
+        </Card>
+      ))}
     </div>
   );
 }

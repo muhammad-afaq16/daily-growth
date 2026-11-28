@@ -67,12 +67,21 @@ export interface DayRecord {
   updatedAt: Timestamp;
 }
 
+/**
+ * Reflection prompts (see `@/lib/reflection-prompts`). Adding a field needs
+ * no migration: missing fields are read as "" by the repository.
+ */
 export type ReflectionField =
   | "achievement"
   | "failure"
+  | "disappointment"
+  | "couldDoBetter"
   | "triggers"
+  | "hurtOthers"
   | "lessons"
   | "gratitude"
+  | "stopDoing"
+  | "startDoing"
   | "tomorrowGoal";
 
 export type ReflectionFields = Record<ReflectionField, string>;

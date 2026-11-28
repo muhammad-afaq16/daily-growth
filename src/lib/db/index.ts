@@ -9,6 +9,7 @@ import type {
   Reflection,
   Timestamp,
 } from "@/types";
+import { pickReflectionFields } from "@/lib/reflection-fields";
 import {
   QUESTION_BANK_VERSION,
   buildQuestionBank,
@@ -101,12 +102,7 @@ async function migrateToV2(tx: Transaction) {
   await tx.table<Reflection, string>("reflections").bulkPut(
     journals.map((journal) => ({
       date: journal.date,
-      achievement: journal.achievement ?? "",
-      failure: journal.failure ?? "",
-      triggers: journal.triggers ?? "",
-      lessons: journal.lessons ?? "",
-      gratitude: journal.gratitude ?? "",
-      tomorrowGoal: journal.tomorrowGoal ?? "",
+      ...pickReflectionFields(journal),
       createdAt: null,
       updatedAt: null,
     }))

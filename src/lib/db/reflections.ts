@@ -1,40 +1,32 @@
-import type { DateKey, Reflection, ReflectionField, ReflectionFields } from "@/types";
-import { isDateKey } from "@/lib/dates";
+import type { DateKey, Reflection, ReflectionFields } from "@/types";
+import { isDateKey, type DateRange } from "@/lib/dates";
+import { pickReflectionFields } from "@/lib/reflection-fields";
 import { db } from "./index";
 
-export const REFLECTION_FIELDS: readonly ReflectionField[] = [
-  "achievement",
-  "failure",
-  "triggers",
-  "lessons",
-  "gratitude",
-  "tomorrowGoal",
-];
+export {
+  REFLECTION_FIELDS,
+  emptyReflectionFields,
+  hasReflectionContent,
+  pickReflectionFields,
+} from "@/lib/reflection-fields";
 
-export function emptyReflectionFields(): ReflectionFields {
+/** Rows written before a field existed lack it; fill gaps so callers can trust the type. */
+function normalize(row: Reflection): Reflection {
   return {
-    achievement: "",
-    failure: "",
-    triggers: "",
-    lessons: "",
-    gratitude: "",
-    tomorrowGoal: "",
+    date: row.date,
+    ...pickReflectionFields(row),
+    createdAt: row.createdAt ?? null,
+    updatedAt: row.updatedAt ?? null,
   };
 }
 
-export function pickReflectionFields(source: Partial<ReflectionFields>): ReflectionFields {
-  const fields = emptyReflectionFields();
-  for (const key of REFLECTION_FIELDS) fields[key] = source[key] ?? "";
-  return fields;
+export async function getReflection(date: DateKey): Promise<Reflection | undefined> {
+  const row = await db.reflections.get(date);
+  return row && normalize(row);
 }
 
-/** A reflection with only whitespace counts as not written. */
-export function hasReflectionContent(fields: Partial<ReflectionFields> | undefined): boolean {
-  return !!fields && REFLECTION_FIELDS.some((key) => (fields[key] ?? "").trim() !== "");
-}
-
-export function getReflection(date: DateKey): Promise<Reflection | undefined> {
-  return db.reflections.get(date);
+export async function getReflectionsInRange({ start, end }: DateRange): Promise<Reflection[]> {
+  return (await db.reflections.where("date").between(start, end, true, true).toArray()).map(normalize);
 }
 
 /** Upsert keyed by date, so concurrent tabs can never create duplicates. */

@@ -158,33 +158,55 @@ export interface MissedQuestion {
   questionText: string;
   /** Days the question was answered with the "bad" answer. */
   count: number;
+  /** Days it was answered yes/no (N/A excluded) — the denominator for `count`. */
+  scored: number;
 }
 
+/**
+ * Questions answered "badly" most often, most frequent first (ties: higher
+ * miss rate, then text). `minCount` filters out one-off misses.
+ */
 export function mostMissed(
   responses: readonly Pick<
     DailyResponse,
     "date" | "questionId" | "questionText" | "status" | "goodAnswer"
   >[],
-  limit: number
+  limit: number,
+  { minCount = 1 }: { minCount?: number } = {}
 ): MissedQuestion[] {
-  const missed = new Map<string, MissedQuestion & { latest: string }>();
+  const stats = new Map<string, MissedQuestion & { latest: string }>();
   for (const response of responses) {
-    if (!isScored(response.status) || isGoodAnswer(response)) continue;
-    const entry = missed.get(response.questionId) ?? {
+    if (!isScored(response.status)) continue;
+    const entry = stats.get(response.questionId) ?? {
       questionId: response.questionId,
       questionText: response.questionText,
       count: 0,
+      scored: 0,
       latest: response.date,
     };
-    entry.count += 1;
+    entry.scored += 1;
+    if (!isGoodAnswer(response)) entry.count += 1;
     if (response.date >= entry.latest) {
       entry.latest = response.date;
       entry.questionText = response.questionText;
     }
-    missed.set(response.questionId, entry);
+    stats.set(response.questionId, entry);
   }
-  return [...missed.values()]
-    .sort((a, b) => b.count - a.count || a.questionText.localeCompare(b.questionText))
+  return [...stats.values()]
+    .filter((q) => q.count >= Math.max(1, minCount))
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.count / b.scored - a.count / a.scored ||
+        a.questionText.localeCompare(b.questionText)
+    )
     .slice(0, limit)
-    .map(({ questionId, questionText, count }) => ({ questionId, questionText, count }));
+    .map(({ questionId, questionText, count, scored }) => ({ questionId, questionText, count, scored }));
+}
+
+/** Change between two ratios in whole percentage points; null if either is missing. */
+export function pointChange(current: number | null, previous: number | null): number | null {
+  const a = toPercent(current);
+  const b = toPercent(previous);
+  return a === null || b === null ? null : a - b;
 }

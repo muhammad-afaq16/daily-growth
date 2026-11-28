@@ -1,240 +1,206 @@
 "use client";
 
-import { useState } from "react";
-import {
-  addMonths,
-  eachDayOfInterval,
-  endOfMonth,
-  format,
-  getISODay,
-  startOfMonth,
-  subMonths,
-} from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useRef, useState } from "react";
+import { addMonths, format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { DateKey } from "@/types";
-import { useLogicalToday } from "@/hooks/use-logical-today";
-import { parseDateKey, toDateKey } from "@/lib/dates";
-import { formatPercent, summarizeDay } from "@/lib/scoring";
-import { db } from "@/lib/db";
-import { hasReflectionContent } from "@/lib/db/reflections";
-import { Card, CardContent } from "@/components/ui/card";
+import { useDateParam } from "@/hooks/use-date-param";
+import { getMonthRange, parseDateKey, toDateKey } from "@/lib/dates";
+import { formatPercent } from "@/lib/scoring";
+import { getDayRecord, getDayRecordsInRange } from "@/lib/db/days";
+import { getFirstRecordedDate } from "@/lib/db/history";
+import { getActiveChecklist, getQuestionBank } from "@/lib/db/questions";
+import { getReflection, getReflectionsInRange } from "@/lib/db/reflections";
+import { getResponsesForDate, getResponsesInRange } from "@/lib/db/responses";
+import { getSettings } from "@/lib/db/settings";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
+import { DayDetail, type DetailTab } from "./day-detail";
+import { buildDayDetail, buildMonth, type HistoryDayStatus, type MonthModel } from "./model";
+import { CalendarLegend, MonthCalendar } from "./month-calendar";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const monthOf = (date: DateKey) => getMonthRange(date).start;
 
+/**
+ * Selected day lives in `?date=` (shareable, and the Back button works);
+ * the visible month is local state. Render inside <Suspense>.
+ */
 export default function HistoryFeature() {
-  const today = useLogicalToday();
-  return today ? <History today={today} /> : null;
+  const { date, today, setDate } = useDateParam();
+  if (!date || !today) return <HistorySkeleton />;
+  return <History selected={date} today={today} onSelect={setDate} />;
 }
 
-function History({ today }: { today: DateKey }) {
-  const [month, setMonth] = useState<Date | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [view, setView] = useState<"checklist" | "journal" | null>(null);
+function History({
+  selected,
+  today,
+  onSelect,
+}: {
+  selected: DateKey;
+  today: DateKey;
+  onSelect: (date: DateKey) => void;
+}) {
+  const [month, setMonth] = useState<DateKey>(() => monthOf(selected));
+  const [tab, setTab] = useState<DetailTab>("checklist");
+  const detailRef = useRef<HTMLDivElement>(null);
 
-  // TODO(Phase 6): query only the visible month instead of every record.
-  const data = useLiveQuery(async () => {
-    const [responses, reflections, days] = await Promise.all([
-      db.responses.toArray(),
-      db.reflections.toArray(),
-      db.days.toArray(),
+  // Only the visible month is read (plus one index lookup for the first record).
+  const monthData = useLiveQuery(async () => {
+    const range = getMonthRange(month);
+    const [settings, firstRecordedDate, checklist, responses, dayRecords, reflections] = await Promise.all([
+      getSettings(),
+      getFirstRecordedDate(),
+      getActiveChecklist(),
+      getResponsesInRange(range),
+      getDayRecordsInRange(range),
+      getReflectionsInRange(range),
     ]);
-    return { responses, reflections, days };
-  }, []);
+    return {
+      weekStartsOn: settings.weekStartsOn,
+      model: buildMonth({
+        range,
+        today,
+        weekStartsOn: settings.weekStartsOn,
+        firstRecordedDate,
+        activeQuestionIds: checklist.questions.map((q) => q.id),
+        responses,
+        dayRecords,
+        reflections,
+      }),
+    };
+  }, [month, today]);
 
-  if (!data) return null;
+  const detail = useLiveQuery(async () => {
+    const [checklist, bank, responses, dayRecord, reflection] = await Promise.all([
+      getActiveChecklist(),
+      getQuestionBank(),
+      getResponsesForDate(selected),
+      getDayRecord(selected),
+      getReflection(selected),
+    ]);
+    return buildDayDetail({
+      date: selected,
+      today,
+      activeQuestionIds: checklist.questions.map((q) => q.id),
+      responses,
+      dayRecord,
+      questions: bank.questions,
+      categories: bank.categories,
+      reflection,
+    });
+  }, [selected, today]);
 
-  const { responses, reflections, days: dayRecords } = data;
-  const shownMonth = month ?? startOfMonth(parseDateKey(today));
-  const selected = picked ?? today;
-
-  const byDate = new Map<string, typeof responses>();
-  for (const r of responses) {
-    byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
+  function select(date: DateKey) {
+    onSelect(date);
+    setMonth(monthOf(date));
+    // On narrow screens the detail is below the calendar: bring it into view.
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "start" }));
+    }
   }
-  const journalByDate = new Map(
-    reflections.filter(hasReflectionContent).map((j) => [j.date, j])
-  );
-  const dayRecordByDate = new Map(dayRecords.map((d) => [d.date, d]));
-  const firstRecorded = [...byDate.keys()].sort()[0];
 
-  const days = eachDayOfInterval({
-    start: startOfMonth(shownMonth),
-    end: endOfMonth(shownMonth),
-  });
-  const blanks = getISODay(days[0]) - 1;
-
-  const dayResponses = byDate.get(selected) ?? [];
-  const summary = summarizeDay(
-    dayResponses,
-    dayRecordByDate.get(selected)?.questionIds ?? null
-  );
-  const journal = journalByDate.get(selected);
-  const selectedDate = parseDateKey(selected);
-
-  function select(date: string) {
-    setPicked(date);
-    setView(null);
-  }
+  const monthDate = parseDateKey(month);
+  const isCurrentMonth = month === monthOf(today);
+  const shiftMonth = (delta: number) => setMonth(toDateKey(addMonths(monthDate, delta)));
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[2fr_1.2fr]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6">
       <Card>
-        <CardContent className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">
-              {format(shownMonth, "MMMM yyyy")}
-            </h2>
-            <div className="flex">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Previous month"
-                onClick={() => setMonth(subMonths(shownMonth, 1))}
-              >
+        <CardHeader>
+          <CardTitle>
+            <h2 aria-live="polite">{format(monthDate, "MMMM yyyy")}</h2>
+          </CardTitle>
+          <CardDescription>{monthData ? <MonthSummary model={monthData.model} /> : " "}</CardDescription>
+          <CardAction className="flex items-center gap-1">
+            {!(isCurrentMonth && selected === today) && (
+              <Button variant="ghost" size="sm" onClick={() => select(today)}>
+                Today
+              </Button>
+            )}
+            <Tooltip content="Previous month">
+              <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
                 <ChevronLeft />
               </Button>
+            </Tooltip>
+            <Tooltip content="Next month">
               <Button
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Next month"
-                onClick={() => setMonth(addMonths(shownMonth, 1))}
+                disabled={isCurrentMonth}
+                onClick={() => shiftMonth(1)}
               >
                 <ChevronRight />
               </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-7 gap-2 text-center text-xs text-muted-foreground">
-            {WEEKDAYS.map((d) => (
-              <span key={d}>{d}</span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-2">
-            {Array.from({ length: blanks }, (_, i) => (
-              <span key={`b${i}`} />
-            ))}
-            {days.map((d) => {
-              const key = toDateKey(d);
-              const recorded = byDate.has(key);
-              const isFuture = key > today;
-              const missing =
-                !recorded && !isFuture && !!firstRecorded && key > firstRecorded;
-              const isSelected = key === selected;
-              const isToday = key === today;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={isFuture}
-                  onClick={() => select(key)}
-                  className={cn(
-                    "flex h-14 items-center justify-center rounded-lg border border-transparent text-sm transition-colors sm:h-[70px]",
-                    recorded && "bg-muted hover:bg-muted/70",
-                    missing &&
-                      "border-dashed border-muted-foreground/50 text-muted-foreground",
-                    isFuture && "text-muted-foreground",
-                    isToday && !isSelected && "border-2 border-primary",
-                    isSelected &&
-                      "bg-primary text-primary-foreground hover:bg-primary"
-                  )}
-                >
-                  {format(d, "d")}
-                </button>
-              );
-            })}
-          </div>
-
-          <p className="pt-3 text-xs text-muted-foreground">
-            Grey: recorded · Dashed: missing · Black: selected · Outline: today
-          </p>
+            </Tooltip>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {monthData ? (
+            <MonthCalendar
+              model={monthData.model}
+              selected={selected}
+              today={today}
+              weekStartsOn={monthData.weekStartsOn}
+              onSelect={select}
+              onMonthChange={setMonth}
+            />
+          ) : (
+            <Skeleton className="h-80 w-full" />
+          )}
         </CardContent>
+        <CardFooter>
+          <CalendarLegend />
+        </CardFooter>
       </Card>
 
-      <Card>
-        <CardContent className="space-y-2">
-          <h2 className="text-base font-semibold">
-            {format(selectedDate, "EEEE, d MMMM")}
-          </h2>
-          <Row label="Score" value={formatPercent(summary.score)} />
-          <Row
-            label="Checklist"
-            value={
-              !dayResponses.length
-                ? "Not answered"
-                : summary.expected === null
-                  ? `${dayResponses.length} answered`
-                  : `${summary.answered} / ${summary.expected} answered`
-            }
+      <div ref={detailRef} className="scroll-mt-20 md:scroll-mt-4">
+        {detail ? (
+          <DayDetail
+            detail={detail}
+            status={statusFor(selected, detail.summary, monthData?.model)}
+            today={today}
+            tab={tab}
+            onTabChange={setTab}
           />
-          <Row label="Journal" value={journal ? "Written" : "Not written"} />
-
-          <div className="space-y-2 pt-1">
-            <Button
-              className="w-full"
-              disabled={!dayResponses.length}
-              onClick={() => setView(view === "checklist" ? null : "checklist")}
-            >
-              View checklist
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full"
-              disabled={!journal}
-              onClick={() => setView(view === "journal" ? null : "journal")}
-            >
-              View journal
-            </Button>
-          </div>
-
-          {view === "checklist" && (
-            <ul className="divide-y border-t pt-1 text-sm">
-              {dayResponses.map((r) => (
-                <li key={r.id} className="flex justify-between gap-3 py-1.5">
-                  <span>{r.questionText}</span>
-                  <span className="shrink-0 text-muted-foreground uppercase">
-                    {r.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {view === "journal" && journal && (
-            <dl className="space-y-3 border-t pt-3 text-sm">
-              {[
-                ["Biggest achievement", journal.achievement],
-                ["Biggest failure", journal.failure],
-                ["Triggers and temptations", journal.triggers],
-                ["Lessons learned", journal.lessons],
-                ["Gratitude", journal.gratitude],
-                ["Tomorrow's improvement", journal.tomorrowGoal],
-              ]
-                .filter(([, text]) => text)
-                .map(([title, text]) => (
-                  <div key={title}>
-                    <dt className="font-medium">{title}</dt>
-                    <dd className="whitespace-pre-wrap text-muted-foreground">
-                      {text}
-                    </dd>
-                  </div>
-                ))}
-            </dl>
-          )}
-        </CardContent>
-      </Card>
+        ) : (
+          <Skeleton className="h-96 w-full rounded-xl" />
+        )}
+      </div>
     </div>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function MonthSummary({ model }: { model: MonthModel }) {
+  const s = model.summary;
+  if (s.trackedDays === 0 && s.reflections === 0) return <>No records this month.</>;
   return (
-    <div className="flex items-center justify-between text-sm">
-      <span>{label}</span>
-      <span className="text-xs text-muted-foreground">{value}</span>
+    <>
+      {s.recordedDays} of {s.trackedDays} days recorded · {s.completeDays} complete · average score{" "}
+      {formatPercent(s.averageScore)} · {s.reflections} reflection{s.reflections === 1 ? "" : "s"}
+    </>
+  );
+}
+
+/** Prefer the calendar's status (knows "before tracking"); fall back for other months. */
+function statusFor(
+  date: DateKey,
+  summary: { isComplete: boolean; answered: number },
+  model: MonthModel | undefined
+): HistoryDayStatus {
+  const fromCalendar = model?.weeks.flat().find((d) => d?.date === date);
+  if (fromCalendar) return fromCalendar.status;
+  return summary.isComplete ? "complete" : summary.answered > 0 ? "partial" : "none";
+}
+
+export function HistorySkeleton() {
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6" aria-busy aria-label="Loading history">
+      <Skeleton className="h-[30rem] w-full rounded-xl" />
+      <Skeleton className="h-96 w-full rounded-xl" />
     </div>
   );
 }

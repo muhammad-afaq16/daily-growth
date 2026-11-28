@@ -63,3 +63,12 @@ export async function recordAnswer(
     await touchDayRecord(date, questionId, now);
   });
 }
+
+/**
+ * Returns a question to "unanswered" for that day. The day's expected set is
+ * left alone, so the question correctly counts as still to do.
+ */
+export async function clearAnswer(date: DateKey, questionId: string): Promise<void> {
+  if (!isDateKey(date)) throw new RangeError(`Invalid date: "${date}"`);
+  await db.responses.delete(responseId(date, questionId));
+}

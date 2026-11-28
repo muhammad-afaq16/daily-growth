@@ -1,30 +1,38 @@
-"use client";
-
-import { Sidebar } from "./sidebar";
-import { Header } from "./header";
-import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { MobileHeader } from "./mobile-header";
+import { MobileTabBar } from "./mobile-tab-bar";
+import { Sidebar } from "./sidebar";
 
-interface AppShellProps {
-  children: React.ReactNode;
-}
-
-export function AppShell({ children }: AppShellProps) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
+/**
+ * Responsive shell:
+ * - phone (< md): slim top bar + bottom tab bar
+ * - tablet (md): icon rail
+ * - desktop (lg+): full sidebar
+ * The document scrolls; sidebar and bars stay put.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider>
-      <div className="flex min-h-screen bg-background">
-        <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-
+      <a
+        href="#main"
+        className="sr-only rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+      >
+        Skip to content
+      </a>
+      <div className="flex min-h-dvh">
+        <Sidebar className="hidden md:flex" />
         <div className="flex min-w-0 flex-1 flex-col">
-          <Header onMenuClick={() => setIsSidebarOpen(true)} />
-
-          <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+          <MobileHeader className="md:hidden" />
+          <main
+            id="main"
+            tabIndex={-1}
+            className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] outline-none md:pb-0"
+          >
             {children}
           </main>
         </div>
       </div>
+      <MobileTabBar className="md:hidden" />
     </TooltipProvider>
   );
 }

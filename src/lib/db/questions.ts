@@ -2,6 +2,7 @@ import type { Category, GoodAnswer, Question } from "@/types";
 import { selectActiveQuestions } from "@/lib/checklist";
 import { db } from "./index";
 import { daySnapshotTables, syncTodaySnapshot } from "./days";
+import { responseId } from "./responses";
 
 export const MAX_QUESTION_LENGTH = 200;
 
@@ -87,11 +88,26 @@ export async function updateQuestion(id: string, patch: QuestionPatch): Promise<
 /**
  * Soft delete: the question disappears from the bank and checklist, but the
  * row stays so history and analytics can still resolve it.
+ *
+ * Past days where it was expected but never answered drop it from their
+ * expected set — otherwise those days could never reach 100%. Days where it
+ * *was* answered keep it, so their history is unchanged.
  */
 export async function deleteQuestion(id: string): Promise<void> {
-  await db.transaction("rw", daySnapshotTables(), async () => {
+  await db.transaction("rw", [db.responses, ...daySnapshotTables()], async () => {
     const now = Date.now();
     await db.questions.update(id, { deletedAt: now, active: false, updatedAt: now });
+
+    const affected = await db.days.filter((day) => day.questionIds.includes(id)).toArray();
+    for (const day of affected) {
+      const answered = await db.responses.get(responseId(day.date, id));
+      if (!answered) {
+        await db.days.update(day.date, {
+          questionIds: day.questionIds.filter((questionId) => questionId !== id),
+          updatedAt: now,
+        });
+      }
+    }
     await syncTodaySnapshot();
   });
 }

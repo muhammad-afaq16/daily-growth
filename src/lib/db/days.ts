@@ -1,4 +1,5 @@
 import type { DateKey, DayRecord, Timestamp } from "@/types";
+import type { DateRange } from "@/lib/dates";
 import { selectActiveQuestions } from "@/lib/checklist";
 import { db } from "./index";
 import { getLogicalToday } from "./settings";
@@ -18,6 +19,10 @@ async function loadActiveQuestionIds(): Promise<string[]> {
 
 export function getDayRecord(date: DateKey): Promise<DayRecord | undefined> {
   return db.days.get(date);
+}
+
+export function getDayRecordsInRange({ start, end }: DateRange): Promise<DayRecord[]> {
+  return db.days.where("date").between(start, end, true, true).toArray();
 }
 
 /**

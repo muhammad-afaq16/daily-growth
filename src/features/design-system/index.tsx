@@ -64,7 +64,7 @@ export default function DesignSystemFeature() {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
-    <Page className="px-0 py-0 sm:px-0 lg:px-0 lg:py-0">
+    <Page>
       <PageHeader
         eyebrow="Internal reference"
         title="Design system"
