@@ -152,7 +152,6 @@ export function QuestionDialog({
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                  {c.archived ? " (archived)" : ""}
                 </option>
               ))}
             </NativeSelect>

@@ -45,7 +45,6 @@ export function SaveIndicator({
           {savedAt ? `Saved at ${format(savedAt, "h:mm a")}` : "Saved"}
         </>
       )}
-      {status === "idle" && <span className="max-sm:sr-only">{idleText}</span>}
     </p>
   );
 }

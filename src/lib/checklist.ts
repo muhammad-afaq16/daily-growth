@@ -2,16 +2,14 @@ import type { Category, DailyResponse, DayRecord, Question } from "@/types";
 
 /**
  * The questions asked on the checklist: active, not deleted, and in an
- * existing, non-archived category. Sorted by category order, then question
+ * existing category. Sorted by category order, then question
  * order. Every screen must use this so counts agree everywhere.
  */
 export function selectActiveQuestions(
   categories: readonly Category[],
   questions: readonly Question[]
 ): Question[] {
-  const categoryOrder = new Map(
-    categories.filter((c) => !c.archived).map((c) => [c.id, c.order])
-  );
+  const categoryOrder = new Map(categories.map((c) => [c.id, c.order]));
   return questions
     .filter(
       (q) => q.active && q.deletedAt === null && categoryOrder.has(q.categoryId)

@@ -33,7 +33,6 @@ export interface CategoryRow {
   id: string;
   name: string;
   sort_order: number;
-  archived: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -43,7 +42,6 @@ export function categoryFromRow(row: CategoryRow): Category {
     id: row.id,
     name: row.name,
     order: row.sort_order,
-    archived: row.archived,
     createdAt: toTimestamp(row.created_at),
     updatedAt: toTimestamp(row.updated_at),
   };
@@ -54,7 +52,6 @@ export function categoryToRow(category: Category): CategoryRow {
     id: category.id,
     name: category.name,
     sort_order: category.order,
-    archived: category.archived,
     created_at: toIso(category.createdAt),
     updated_at: toIso(category.updatedAt),
   };

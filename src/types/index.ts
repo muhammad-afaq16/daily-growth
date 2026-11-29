@@ -17,8 +17,6 @@ export interface Category {
   id: string;
   name: string;
   order: number;
-  /** Archived categories (and their questions) are hidden from the checklist. */
-  archived: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

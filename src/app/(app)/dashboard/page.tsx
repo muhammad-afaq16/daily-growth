@@ -11,7 +11,6 @@ export default function DashboardPage() {
       <PageHeader
         eyebrow={<TodayLabel />}
         title="Dashboard"
-        description="An overview of today and how you are growing."
       />
       <DashboardFeature />
     </Page>

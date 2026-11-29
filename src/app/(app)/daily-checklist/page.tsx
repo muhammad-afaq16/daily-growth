@@ -10,7 +10,7 @@ export default function DailyChecklistPage() {
     <Page>
       <PageHeader
         title="Daily Checklist"
-        description="Answer honestly: Yes, No, or N/A when a question doesn't apply. Tap an answer again to clear it."
+        description="Answer honestly: Yes, No or N/A when a question doesn't apply."
       />
       {/* The feature reads ?date=, so it renders on the client inside Suspense. */}
       <Suspense fallback={<ChecklistSkeleton />}>

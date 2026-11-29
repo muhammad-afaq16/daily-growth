@@ -29,7 +29,6 @@ export function buildQuestionBank(now: Timestamp): {
       id: category.id,
       name: category.name,
       order: categoryIndex + 1,
-      archived: false,
       createdAt: now,
       updatedAt: now,
     });

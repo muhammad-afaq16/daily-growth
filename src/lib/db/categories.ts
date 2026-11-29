@@ -14,7 +14,7 @@ function validateName(name: string): string {
   return trimmed;
 }
 
-/** Every category (archived included), in order. */
+/** Every category, in order. */
 export async function getCategories(): Promise<Category[]> {
   const rows = unwrapList<CategoryRow>(
     await supabase().from("categories").select("*").order("sort_order").order("id")
@@ -53,14 +53,6 @@ export async function renameCategory(id: string, name: string): Promise<void> {
   });
 }
 
-export async function setCategoryArchived(id: string, archived: boolean): Promise<void> {
-  await write(async () => {
-    unwrap(
-      await supabase().rpc("set_category_archived", { p_today: await getLogicalToday(), p_id: id, p_archived: archived })
-    );
-  });
-}
-
 /** Moves a category one place up (-1) or down (+1); renumbers orders 1..n. */
 export async function moveCategory(id: string, direction: -1 | 1): Promise<void> {
   await write(async () => {
@@ -70,8 +62,8 @@ export async function moveCategory(id: string, direction: -1 | 1): Promise<void>
 
 /**
  * Deletes an empty category. Categories that still hold questions must be
- * emptied (move or delete the questions) or archived instead, so nothing in
- * the question bank is orphaned. History is unaffected: past answers keep a
+ * emptied (move or delete the questions) first, so nothing in the question
+ * bank is orphaned. History is unaffected: past answers keep a
  * copy of the category name.
  */
 export async function deleteCategory(id: string): Promise<void> {

@@ -202,7 +202,7 @@ export default function DesignSystemFeature() {
           <Badge tone="warning">Needs attention</Badge>
           <Badge tone="info">New</Badge>
           <Badge tone="destructive">Error</Badge>
-          <Badge tone="outline">Archived</Badge>
+          <Badge tone="outline">Outline</Badge>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <Alert tone="info" title="A new day starts at 4:00 AM">

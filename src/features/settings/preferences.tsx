@@ -57,9 +57,6 @@ export function Preferences() {
               </Button>
             ))}
           </div>
-          <p className="type-caption text-muted-foreground">
-            System follows your device. Saved on this device only.
-          </p>
         </div>
 
         {!settings ? (
@@ -82,8 +79,7 @@ export function Preferences() {
                 ))}
               </NativeSelect>
               <p id="day-start-hint" className="type-caption text-muted-foreground">
-                Answers before this time count for the previous day, so finishing your checklist after
-                midnight still counts for the right night.
+                Answers before this time count for the previous day.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">

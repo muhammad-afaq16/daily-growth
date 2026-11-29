@@ -84,7 +84,7 @@ export interface DashboardModel {
 export interface DashboardInput {
   today: DateKey;
   weekStartsOn: Day;
-  /** Non-archived categories, in order. */
+  /** Categories, in order. */
   categories: Category[];
   /** Questions asked today (see selectActiveQuestions). */
   activeQuestions: Question[];

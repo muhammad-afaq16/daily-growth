@@ -2,8 +2,6 @@
 
 import { useId, useState, type FormEvent } from "react";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -17,10 +15,9 @@ import {
 import type { Category, Question } from "@/types";
 import { useData } from "@/hooks/use-data";
 import { useSaveQueue } from "@/hooks/use-save-queue";
-import { deleteCategory, moveCategory, setCategoryArchived } from "@/lib/db/categories";
+import { deleteCategory, moveCategory } from "@/lib/db/categories";
 import { addQuestion, deleteQuestion, getQuestionBank, moveQuestion, updateQuestion } from "@/lib/db/questions";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -63,7 +60,7 @@ export function QuestionBank() {
     })
     .filter((g) => !filtering || g.shown.length > 0);
 
-  const totalActive = questions.filter((q) => q.active && !categories.find((c) => c.id === q.categoryId)?.archived).length;
+  const totalActive = questions.filter((q) => q.active).length;
 
   function toggleOpen(id: string) {
     setOpen((prev) => {
@@ -220,7 +217,7 @@ function CategoryCard({
 }) {
   const panelId = useId();
   return (
-    <Card className={cn("gap-0 py-0", category.archived && "bg-muted/40")}>
+    <Card className="gap-0 py-0">
       <div className="flex items-center gap-1 pr-2">
         <h3 className="min-w-0 flex-1">
           <button
@@ -234,10 +231,7 @@ function CategoryCard({
               className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
               aria-hidden
             />
-            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="truncate type-card-title">{category.name}</span>
-              {category.archived && <Badge tone="outline">Archived</Badge>}
-            </span>
+            <span className="min-w-0 flex-1 truncate type-card-title">{category.name}</span>
             <span className="shrink-0 type-caption text-muted-foreground tabular-nums">
               {activeCount} of {total} active
             </span>
@@ -259,10 +253,6 @@ function CategoryCard({
           <DropdownMenuItem disabled={isLast} onClick={() => run(() => moveCategory(category.id, 1))}>
             <ArrowDown /> Move down
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => run(() => setCategoryArchived(category.id, !category.archived))}>
-            {category.archived ? <ArchiveRestore /> : <Archive />}
-            {category.archived ? "Restore to checklist" : "Archive (hide from checklist)"}
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem destructive disabled={total > 0} onClick={onDeleteCategory}>
             <Trash2 /> {total > 0 ? "Delete (empty it first)" : "Delete category"}
@@ -271,11 +261,6 @@ function CategoryCard({
       </div>
 
       <div id={panelId} hidden={!open} className="border-t">
-        {category.archived && (
-          <p className="px-4 pt-3 type-caption text-muted-foreground sm:px-5">
-            Archived: these questions aren&apos;t asked until you restore the category.
-          </p>
-        )}
         {questions.length > 0 && (
           <ul className="divide-y px-4 sm:px-5">
             {questions.map((question, i) => (

@@ -36,7 +36,7 @@ export async function getQuestionBank(): Promise<{
   return { categories, questions };
 }
 
-/** Non-archived categories and the questions asked on the checklist. */
+/** Categories and the questions asked on the checklist. */
 export async function getActiveChecklist(): Promise<{
   categories: Category[];
   questions: Question[];
@@ -46,7 +46,7 @@ export async function getActiveChecklist(): Promise<{
     supabase().from("questions").select("*").eq("active", true).is("deleted_at", null).then(unwrapList<QuestionRow>),
   ]);
   return {
-    categories: categories.filter((c) => !c.archived),
+    categories,
     // Same rule as the database's active_question_ids(): one definition of "asked".
     questions: selectActiveQuestions(categories, rows.map(questionFromRow)),
   };
