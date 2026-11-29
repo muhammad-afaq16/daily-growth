@@ -46,7 +46,7 @@ export default function RouteError({ error, retry }: { error: unknown; retry: ()
                   Try again
                 </Button>
               )}
-              <Link href="/dashboard" className={buttonVariants({ size: "sm", variant: "outline" })}>
+              <Link href="/" className={buttonVariants({ size: "sm", variant: "outline" })}>
                 Go to dashboard
               </Link>
             </>

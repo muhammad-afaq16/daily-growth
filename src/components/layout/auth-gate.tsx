@@ -40,7 +40,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           <EmptyState icon={ServerCrash} title="The app can't connect" description={auth.message} />
         </Card>
       ) : (
-        <Status>{auth.status === "signed-out" ? "Taking you to sign in…" : "Loading your account…"}</Status>
+        <Status>Loading…</Status>
       )}
     </GateScreen>
   );
@@ -80,7 +80,7 @@ function AccountReady({ userId, children }: { userId: string; children: React.Re
 
   return (
     <GateScreen>
-      <Status>Loading your data…</Status>
+      <Status>Loading…</Status>
     </GateScreen>
   );
 }

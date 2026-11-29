@@ -8,7 +8,7 @@ export const APP_NAME = "My Daily Growth";
 export function Brand({ className, nameClassName }: { className?: string; nameClassName?: string }) {
   return (
     <Link
-      href="/dashboard"
+      href="/"
       className={cn(
         "flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         className

@@ -27,7 +27,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Today",
     items: [
-      { href: "/dashboard", label: "Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard },
+      { href: "/", label: "Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard },
       { href: "/daily-checklist", label: "Daily Checklist", shortLabel: "Checklist", icon: ListChecks },
       { href: "/reflection", label: "Reflection", shortLabel: "Reflection", icon: BookOpen },
     ],

@@ -314,7 +314,7 @@ function QuestionRow({
           {question.text}
         </span>
         <span id={`${textId}-state`} className="type-caption text-muted-foreground">
-          {question.active ? "Asked each night" : "Not asked"}
+          {/* {question.active ? "Asked each night" : "Not asked"} */}
           {question.goodAnswer === "no" && " · good answer: No"}
         </span>
       </div>

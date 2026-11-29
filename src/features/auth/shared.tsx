@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/ui/empty-state";
 
 /** Card used by every auth screen while the session is being checked. */
-export function AuthLoading({ label = "Checking your session…" }: { label?: string }) {
+export function AuthLoading({ label = "Loading…" }: { label?: string }) {
   return (
     <Card aria-busy>
       <CardContent className="flex items-center justify-center gap-2 py-8 text-muted-foreground">

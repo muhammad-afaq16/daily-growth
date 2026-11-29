@@ -1,7 +1,7 @@
 /**
  * Built-in question bank, transcribed from Question.txt.
  *
- * All 76 questions are seeded; only the 28 marked `active: true` are asked at
+ * All 89 questions are seeded; only the 41 marked `active: true` are asked at
  * first. The rest stay in the bank and can be activated from Settings.
  * IDs are stable slugs so the bank can be matched/re-applied later.
  * Every question is phrased so that "yes" is the good answer.
@@ -142,6 +142,52 @@ export const QUESTION_BANK: readonly SeedCategory[] = [
       { text: "Did I avoid taking advantage of anyone?" },
       { text: "Did I respect other people's time?" },
       { text: "Did I fulfill any financial or other obligations due today?" },
+    ],
+  },
+  {
+    id: "career-backend",
+    name: "Backend Engineering (2 hours)",
+    questions: [
+      { text: "Did I study a backend engineering topic today?", active: true },
+      { text: "Did I explain the topic in my own words?", active: true },
+      { text: "Did I practise it with a small coding example?", active: true },
+    ],
+  },
+  {
+    id: "career-javascript",
+    name: "JavaScript & Problem Solving (1.5 hours)",
+    questions: [
+      { text: "Did I practise JavaScript concepts today?", active: true },
+      { text: "Did I solve coding problems independently?", active: true },
+      { text: "Did I understand the logic behind my solutions?", active: true },
+    ],
+  },
+  {
+    id: "career-flowdeck",
+    name: "Flowdeck Project (2 hours)",
+    questions: [
+      { text: "Did I make meaningful progress on Flowdeck today?", active: true },
+      { text: "Did I write or improve code independently?", active: true },
+      {
+        text: "Did I understand the implementation rather than just copying it?",
+        active: true,
+      },
+    ],
+  },
+  {
+    id: "career-communication",
+    name: "Communication & Interviews (30 minutes)",
+    questions: [
+      { text: "Did I practise speaking in English?", active: true },
+      { text: "Did I answer technical or HR mock interview questions?", active: true },
+    ],
+  },
+  {
+    id: "career-job-search",
+    name: "Job Search (30 minutes)",
+    questions: [
+      { text: "Did I search and apply for relevant job opportunities?", active: true },
+      { text: "Did I follow up on any previous applications?", active: true },
     ],
   },
 ];

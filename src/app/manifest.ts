@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Daily Growth",
     description:
       "A private nightly checklist and journal for building discipline, character and consistency.",
-    start_url: "/dashboard",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#faf9f6",

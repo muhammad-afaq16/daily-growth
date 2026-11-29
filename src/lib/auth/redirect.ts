@@ -1,5 +1,5 @@
 /** Where people land after signing in when no other page was requested. */
-export const HOME_PATH = "/dashboard";
+export const HOME_PATH = "/";
 
 const BASE = "https://app.invalid";
 

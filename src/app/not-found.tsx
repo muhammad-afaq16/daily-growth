@@ -14,7 +14,7 @@ export default function NotFound() {
           title="Page not found"
           description="This page doesn't exist. Your checklist and journal are just a tap away."
           action={
-            <Link href="/dashboard" className={buttonVariants({ size: "sm" })}>
+            <Link href="/" className={buttonVariants({ size: "sm" })}>
               Go to dashboard
             </Link>
           }

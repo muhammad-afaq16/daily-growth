@@ -1,7 +1,7 @@
 /**
  * Minimal static server for previewing the production build locally
  * (`npm run preview`). Mirrors typical static hosts: clean URLs
- * (/dashboard → dashboard.html), 404.html for unknown paths.
+ * (/history → history.html), 404.html for unknown paths.
  */
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
