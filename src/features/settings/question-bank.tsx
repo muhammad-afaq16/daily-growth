@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   Archive,
   ArchiveRestore,
@@ -16,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Category, Question } from "@/types";
+import { useData } from "@/hooks/use-data";
 import { useSaveQueue } from "@/hooks/use-save-queue";
 import { deleteCategory, moveCategory, setCategoryArchived } from "@/lib/db/categories";
 import { addQuestion, deleteQuestion, getQuestionBank, moveQuestion, updateQuestion } from "@/lib/db/questions";
@@ -38,7 +38,7 @@ type Confirm = { kind: "question"; question: Question } | { kind: "category"; ca
 
 /** Manage which questions are asked, their wording, order and categories. */
 export function QuestionBank() {
-  const data = useLiveQuery(getQuestionBank, []);
+  const data = useData(["question-bank"], getQuestionBank);
   const save = useSaveQueue();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");

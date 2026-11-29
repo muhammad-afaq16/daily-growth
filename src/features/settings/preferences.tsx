@@ -1,13 +1,13 @@
 "use client";
 
-import { useLiveQuery } from "dexie-react-hooks";
 import type { Day } from "date-fns";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { useData } from "@/hooks/use-data";
 import { useSaveQueue } from "@/hooks/use-save-queue";
 import { useTheme } from "@/hooks/use-theme";
 import type { ThemePreference } from "@/lib/theme";
 import { isWeekday } from "@/lib/dates";
-import { getSettings, updateSettings } from "@/lib/db/settings";
+import { SETTINGS_KEY, loadSettings, updateSettings } from "@/lib/db/settings";
 import { SaveIndicator } from "@/components/save-indicator";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,7 +32,7 @@ const WEEK_STARTS: { value: Day; label: string }[] = [
 const hourLabel = (hour: number) => (hour === 0 ? "12:00 AM (midnight)" : `${hour}:00 AM`);
 
 export function Preferences() {
-  const settings = useLiveQuery(getSettings, []);
+  const settings = useData(SETTINGS_KEY, loadSettings);
   const { preference, setPreference } = useTheme();
   const save = useSaveQueue();
 

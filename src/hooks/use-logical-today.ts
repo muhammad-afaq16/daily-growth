@@ -1,18 +1,20 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import type { DateKey } from "@/types";
 import { getLogicalDate, getNextDayStart } from "@/lib/dates";
-import { getSettings } from "@/lib/db/settings";
+import { SETTINGS_KEY, loadSettings } from "@/lib/db/settings";
+import { useData } from "./use-data";
 
 /**
  * The current logical day (respects the "day starts at" hour), or `null`
- * while settings load and during server prerender. Re-renders when the day
+ * while settings load and during server prerender (AuthGate preloads them,
+ * so inside the app it is known immediately). Re-renders when the day
  * rolls over or when the tab becomes visible again (e.g. after sleep).
  */
 export function useLogicalToday(): DateKey | null {
-  const settings = useLiveQuery(getSettings);
+  // Used by the layout (outside page error boundaries): never throws.
+  const settings = useData(SETTINGS_KEY, loadSettings, { throwOnError: false });
   const dayStartHour = settings?.dayStartHour ?? null;
 
   const subscribe = useCallback(

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Reflection" };
 
 export default function ReflectionPage() {
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader
         title="Reflection"
         description="A quiet look back at your day. Every question is optional — write as much or as little as you need."

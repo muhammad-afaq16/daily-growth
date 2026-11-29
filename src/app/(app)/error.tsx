@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { DatabaseZap, HardDrive, RefreshCw, TriangleAlert } from "lucide-react";
+import { LogIn, TriangleAlert, WifiOff } from "lucide-react";
 import { describeError, type ErrorKind } from "@/lib/errors";
 import { Page } from "@/components/layout/page";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,15 +10,14 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 
 const ICONS: Record<ErrorKind, typeof TriangleAlert> = {
-  "storage-unavailable": DatabaseZap,
-  "updated-elsewhere": RefreshCw,
-  "storage-full": HardDrive,
+  offline: WifiOff,
+  "signed-out": LogIn,
   validation: TriangleAlert,
   unknown: TriangleAlert,
 };
 
 /**
- * Route-level error boundary: a failed database read shows a clear,
+ * Route-level error boundary: a failed data load shows a clear,
  * actionable message inside the normal app shell instead of a blank page.
  */
 export default function RouteError({ error, retry }: { error: unknown; retry: () => void }) {
@@ -27,7 +26,7 @@ export default function RouteError({ error, retry }: { error: unknown; retry: ()
   }, [error]);
 
   const friendly = describeError(error);
-  const reloadFirst = friendly.kind === "updated-elsewhere" || friendly.kind === "storage-unavailable";
+  const reloadFirst = friendly.kind === "signed-out"; // reloading sends them to sign in
 
   return (
     <Page>

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ListChecks } from "lucide-react";
-import type { AnswerStatus, DateKey } from "@/types";
+import type { AnswerStatus, DailyResponse, DateKey } from "@/types";
+import { useData } from "@/hooks/use-data";
 import { useDateParam } from "@/hooks/use-date-param";
 import { parseDateKey } from "@/lib/dates";
 import { summarizeDay } from "@/lib/scoring";
@@ -40,9 +40,16 @@ function Checklist({
   today: DateKey;
   onDateChange: (date: DateKey) => void;
 }) {
-  const data = useLiveQuery(() => getChecklistForDate(date), [date]);
+  const data = useData(["checklist", date], () => getChecklistForDate(date));
   const save = useSaveQueue();
   const [collapsed, setCollapsed] = useState<Set<string> | null>(null);
+  // Answers shown before the server confirms them (null = cleared), so a tap
+  // feels instant. Each entry is removed once its save finishes: by then the
+  // refreshed data has it, or (on failure) the screen reverts to what's stored.
+  const [optimistic, setOptimistic] = useState<ReadonlyMap<string, AnswerStatus | null>>(() => new Map());
+  // Saves run one at a time in tap order, so a quick double-tap can't land out of order.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const latestTap = useRef(new Map<string, number>());
 
   // Decide the initial collapse state once, when data first arrives:
   // finished categories start collapsed. Later completions don't auto-collapse
@@ -51,14 +58,33 @@ function Checklist({
 
   if (!data || collapsed === null) return <ChecklistSkeleton />;
 
-  const statusById = new Map(data.responses.map((r) => [r.questionId, r.status]));
-  const summary = summarizeDay(data.responses, data.questionIds);
+  const responses = withOptimistic(data, optimistic);
+  const statusById = new Map(responses.map((r) => [r.questionId, r.status]));
+  const summary = summarizeDay(responses, data.questionIds);
   const nextUnanswered = data.groups
     .flatMap((g) => g.questions.map((q) => ({ questionId: q.id, categoryId: g.category.id })))
     .find((q) => !statusById.has(q.questionId));
 
   function answer(questionId: string, status: AnswerStatus | null) {
-    save.run(() => (status ? recordAnswer(date, questionId, status) : clearAnswer(date, questionId)));
+    const tap = (latestTap.current.get(questionId) ?? 0) + 1;
+    latestTap.current.set(questionId, tap);
+    setOptimistic((previous) => new Map(previous).set(questionId, status));
+
+    save.run(() => {
+      const saved = queue.current.then(() =>
+        status ? recordAnswer(date, questionId, status) : clearAnswer(date, questionId)
+      );
+      queue.current = saved.catch(() => {});
+      return saved.finally(() => {
+        // A newer tap on the same question keeps its own pending value.
+        if (latestTap.current.get(questionId) !== tap) return;
+        setOptimistic((previous) => {
+          const next = new Map(previous);
+          next.delete(questionId);
+          return next;
+        });
+      });
+    });
   }
 
   function toggle(categoryId: string) {
@@ -175,6 +201,25 @@ function Checklist({
       )}
     </div>
   );
+}
+
+/** The stored answers with any not-yet-confirmed taps applied on top. */
+function withOptimistic(
+  data: ChecklistData,
+  optimistic: ReadonlyMap<string, AnswerStatus | null>
+): Pick<DailyResponse, "questionId" | "status" | "goodAnswer">[] {
+  if (optimistic.size === 0) return data.responses;
+  const stored = new Map(data.responses.map((r) => [r.questionId, r]));
+  const questions = new Map(data.groups.flatMap((g) => g.questions).map((q) => [q.id, q]));
+  const merged: Pick<DailyResponse, "questionId" | "status" | "goodAnswer">[] = data.responses.filter(
+    (r) => !optimistic.has(r.questionId)
+  );
+  for (const [questionId, status] of optimistic) {
+    // Changing an answer keeps its original snapshot (same as the database does).
+    const goodAnswer = stored.get(questionId)?.goodAnswer ?? questions.get(questionId)?.goodAnswer;
+    if (status && goodAnswer) merged.push({ questionId, status, goodAnswer });
+  }
+  return merged;
 }
 
 function initiallyCollapsed(data: ChecklistData): Set<string> {

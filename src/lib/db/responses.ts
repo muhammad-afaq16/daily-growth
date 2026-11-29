@@ -1,66 +1,47 @@
 import type { AnswerStatus, DailyResponse, DateKey } from "@/types";
 import { isDateKey, type DateRange } from "@/lib/dates";
-import { db } from "./index";
-import { daySnapshotTables, touchDayRecord } from "./days";
+import { responseFromRow, type ResponseRow } from "./rows";
 import { getLogicalToday } from "./settings";
+import { fetchAll, supabase, unwrap, write } from "./supabase";
+
+export { responseId } from "./rows";
 
 const STATUSES: readonly AnswerStatus[] = ["yes", "no", "na"];
 
-/** Deterministic id = one answer per question per day, by construction. */
-export function responseId(date: DateKey, questionId: string): string {
-  return `${date}_${questionId}`;
+export async function getResponsesForDate(date: DateKey): Promise<DailyResponse[]> {
+  return getResponsesInRange({ start: date, end: date });
 }
 
-export function getResponsesForDate(date: DateKey): Promise<DailyResponse[]> {
-  return db.responses.where("date").equals(date).toArray();
-}
-
-export function getResponsesInRange({ start, end }: DateRange): Promise<DailyResponse[]> {
-  return db.responses.where("date").between(start, end, true, true).toArray();
+/** Every answer in the range (inclusive), across as many pages as needed. */
+export async function getResponsesInRange({ start, end }: DateRange): Promise<DailyResponse[]> {
+  const rows = await fetchAll<ResponseRow>((from, to) =>
+    supabase()
+      .from("responses")
+      .select("*")
+      .gte("date", start)
+      .lte("date", end)
+      .order("date")
+      .order("question_id")
+      .range(from, to)
+  );
+  return rows.map(responseFromRow);
 }
 
 /**
  * Saves (or changes) one answer and records the day's expected question set,
- * atomically. Changing an existing answer keeps its original snapshot so the
- * meaning of a past record never shifts.
+ * atomically (the `record_answer` database function). Changing an existing
+ * answer keeps its original snapshot so the meaning of a past record never
+ * shifts.
  */
-export async function recordAnswer(
-  date: DateKey,
-  questionId: string,
-  status: AnswerStatus
-): Promise<void> {
+export async function recordAnswer(date: DateKey, questionId: string, status: AnswerStatus): Promise<void> {
   if (!isDateKey(date)) throw new RangeError(`Invalid date: "${date}"`);
   if (!STATUSES.includes(status)) throw new RangeError(`Invalid status: "${status}"`);
-
-  await db.transaction("rw", [db.responses, ...daySnapshotTables()], async () => {
-    if (date > (await getLogicalToday())) {
-      throw new RangeError("Cannot record answers for a future date.");
-    }
-    const question = await db.questions.get(questionId);
-    if (!question || question.deletedAt !== null) {
-      throw new Error("This question no longer exists.");
-    }
-
-    const id = responseId(date, questionId);
-    const now = Date.now();
-    const existing = await db.responses.get(id);
-    if (existing) {
-      await db.responses.update(id, { status, answeredAt: now });
-    } else {
-      const category = await db.categories.get(question.categoryId);
-      await db.responses.add({
-        id,
-        date,
-        questionId,
-        questionText: question.text,
-        categoryId: question.categoryId,
-        categoryName: category?.name ?? "",
-        goodAnswer: question.goodAnswer,
-        status,
-        answeredAt: now,
-      });
-    }
-    await touchDayRecord(date, questionId, now);
+  await write(async () => {
+    const today = await getLogicalToday();
+    if (date > today) throw new RangeError("Cannot record answers for a future date.");
+    unwrap(
+      await supabase().rpc("record_answer", { p_today: today, p_date: date, p_question_id: questionId, p_status: status })
+    );
   });
 }
 
@@ -70,5 +51,7 @@ export async function recordAnswer(
  */
 export async function clearAnswer(date: DateKey, questionId: string): Promise<void> {
   if (!isDateKey(date)) throw new RangeError(`Invalid date: "${date}"`);
-  await db.responses.delete(responseId(date, questionId));
+  await write(async () => {
+    unwrap(await supabase().from("responses").delete().eq("date", date).eq("question_id", questionId));
+  });
 }

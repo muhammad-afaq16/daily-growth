@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { useLiveQuery } from "dexie-react-hooks";
 import { Lock } from "lucide-react";
 import type { DateKey, Reflection, ReflectionField, ReflectionFields } from "@/types";
 import { useAutosave } from "@/hooks/use-autosave";
+import { useData } from "@/hooks/use-data";
 import { useDateParam } from "@/hooks/use-date-param";
 import { parseDateKey } from "@/lib/dates";
 import { getReflection, pickReflectionFields, saveReflection } from "@/lib/db/reflections";
@@ -41,7 +41,7 @@ function ReflectionLoader({
   onDateChange: (date: DateKey) => void;
 }) {
   // Wrapped in an object so "loading" (undefined) differs from "no reflection yet".
-  const data = useLiveQuery(async () => ({ reflection: await getReflection(date) }), [date]);
+  const data = useData(["reflection", date], async () => ({ reflection: await getReflection(date) }));
   if (!data) return <ReflectionSkeleton />;
   return (
     <ReflectionForm date={date} today={today} initial={data.reflection} onDateChange={onDateChange} />
@@ -59,8 +59,8 @@ function ReflectionForm({
   initial: Reflection | undefined;
   onDateChange: (date: DateKey) => void;
 }) {
-  // The form owns the text after mount, so live database updates (our own
-  // saves) never overwrite what's being typed.
+  // The form owns the text after mount, so refreshed data (after our own
+  // saves, or on returning to the tab) never overwrites what's being typed.
   const [values, setValues] = useState<ReflectionFields>(() => pickReflectionFields(initial ?? {}));
   const autosave = useAutosave<ReflectionFields>((fields) => saveReflection(date, fields));
   const isToday = date === today;
@@ -124,8 +124,7 @@ function ReflectionForm({
 
       <p className="flex items-start gap-2 type-caption text-muted-foreground">
         <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        Your reflections are private and stored only on this device. Export a backup from Settings
-        to keep them safe.
+        Your reflections are private: they&apos;re saved to your account and only you can see them.
       </p>
     </div>
   );

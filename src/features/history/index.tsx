@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { addMonths, format } from "date-fns";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { DateKey } from "@/types";
+import { useData } from "@/hooks/use-data";
 import { useDateParam } from "@/hooks/use-date-param";
 import { getMonthRange, parseDateKey, toDateKey } from "@/lib/dates";
 import { formatPercent } from "@/lib/scoring";
@@ -47,33 +47,38 @@ function History({
   const [tab, setTab] = useState<DetailTab>("checklist");
   const detailRef = useRef<HTMLDivElement>(null);
 
-  // Only the visible month is read (plus one index lookup for the first record).
-  const monthData = useLiveQuery(async () => {
-    const range = getMonthRange(month);
-    const [settings, firstRecordedDate, checklist, responses, dayRecords, reflections] = await Promise.all([
-      getSettings(),
-      getFirstRecordedDate(),
-      getActiveChecklist(),
-      getResponsesInRange(range),
-      getDayRecordsInRange(range),
-      getReflectionsInRange(range),
-    ]);
-    return {
-      weekStartsOn: settings.weekStartsOn,
-      model: buildMonth({
-        range,
-        today,
+  // Only the visible month is read (plus one lookup for the first record).
+  // The previous month stays on screen while the next one loads.
+  const monthData = useData(
+    ["history-month", month, today],
+    async () => {
+      const range = getMonthRange(month);
+      const [settings, firstRecordedDate, checklist, responses, dayRecords, reflections] = await Promise.all([
+        getSettings(),
+        getFirstRecordedDate(),
+        getActiveChecklist(),
+        getResponsesInRange(range),
+        getDayRecordsInRange(range),
+        getReflectionsInRange(range),
+      ]);
+      return {
         weekStartsOn: settings.weekStartsOn,
-        firstRecordedDate,
-        activeQuestionIds: checklist.questions.map((q) => q.id),
-        responses,
-        dayRecords,
-        reflections,
-      }),
-    };
-  }, [month, today]);
+        model: buildMonth({
+          range,
+          today,
+          weekStartsOn: settings.weekStartsOn,
+          firstRecordedDate,
+          activeQuestionIds: checklist.questions.map((q) => q.id),
+          responses,
+          dayRecords,
+          reflections,
+        }),
+      };
+    },
+    { keepPrevious: true }
+  );
 
-  const detail = useLiveQuery(async () => {
+  const detail = useData(["history-day", selected, today], async () => {
     const [checklist, bank, responses, dayRecord, reflection] = await Promise.all([
       getActiveChecklist(),
       getQuestionBank(),
@@ -91,7 +96,7 @@ function History({
       categories: bank.categories,
       reflection,
     });
-  }, [selected, today]);
+  });
 
   function select(date: DateKey) {
     onSelect(date);

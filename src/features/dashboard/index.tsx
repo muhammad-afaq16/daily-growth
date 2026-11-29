@@ -1,6 +1,6 @@
 "use client";
 
-import { useLiveQuery } from "dexie-react-hooks";
+import { useData } from "@/hooks/use-data";
 import { useLogicalToday } from "@/hooks/use-logical-today";
 import { shiftDateKey } from "@/lib/dates";
 import { getDayRecordsInRange } from "@/lib/db/days";
@@ -18,29 +18,32 @@ import { WeekCard } from "./week-card";
 export default function DashboardFeature() {
   const today = useLogicalToday();
 
-  const model = useLiveQuery(async () => {
-    if (!today) return null;
-    const { weekStartsOn } = await getSettings();
-    const range = getDashboardRange(today, weekStartsOn);
-    const [checklist, responses, dayRecords, reflectionToday, reflectionYesterday] =
-      await Promise.all([
-        getActiveChecklist(),
-        getResponsesInRange(range),
-        getDayRecordsInRange(range),
-        getReflection(today),
-        getReflection(shiftDateKey(today, -1)),
-      ]);
-    return buildDashboard({
-      today,
-      weekStartsOn,
-      categories: checklist.categories,
-      activeQuestions: checklist.questions,
-      responses,
-      dayRecords,
-      reflectionToday,
-      reflectionYesterday,
-    });
-  }, [today]);
+  const model = useData(
+    ["dashboard", today],
+    async () => {
+      const { weekStartsOn } = await getSettings();
+      const range = getDashboardRange(today!, weekStartsOn);
+      const [checklist, responses, dayRecords, reflectionToday, reflectionYesterday] =
+        await Promise.all([
+          getActiveChecklist(),
+          getResponsesInRange(range),
+          getDayRecordsInRange(range),
+          getReflection(today!),
+          getReflection(shiftDateKey(today!, -1)),
+        ]);
+      return buildDashboard({
+        today: today!,
+        weekStartsOn,
+        categories: checklist.categories,
+        activeQuestions: checklist.questions,
+        responses,
+        dayRecords,
+        reflectionToday,
+        reflectionYesterday,
+      });
+    },
+    { enabled: today !== null }
+  );
 
   if (!model) return <DashboardSkeleton />;
 

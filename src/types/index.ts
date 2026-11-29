@@ -95,18 +95,15 @@ export interface Reflection extends ReflectionFields {
 }
 
 /**
- * Single-row table, key is always "app". (The theme is a per-device
+ * The user's settings (one `user_settings` row per account). (The theme is a per-device
  * preference kept in localStorage — see `@/lib/theme`.)
  */
 export interface AppSettings {
-  key: "app";
   /** Hour (0–23) at which a new day begins. Before it, it's still "yesterday". */
   dayStartHour: number;
   weekStartsOn: Day;
   /** Version of the built-in question bank that was seeded, if any. */
   questionBankVersion: number | null;
-  /** When a backup was last exported (to remind about backups). */
-  lastExportedAt: Timestamp | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

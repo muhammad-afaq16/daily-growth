@@ -1,12 +1,11 @@
 /**
- * Turns low-level errors (mostly Dexie/IndexedDB) into messages a person can
- * act on. Pure, so it's unit-tested and shared by every error surface.
+ * Turns low-level errors (Supabase, network) into messages a person can act
+ * on. Pure; shared by every error surface.
  */
 export type ErrorKind =
-  | "storage-unavailable" // IndexedDB missing/blocked (some private modes, disabled site data)
-  | "updated-elsewhere" // another tab upgraded the database; this tab is stale
-  | "storage-full" // quota exceeded
-  | "validation" // our own input checks (already readable)
+  | "offline" // no connection / Supabase unreachable
+  | "signed-out" // session expired or revoked
+  | "validation" // our own input checks and database rules (already readable)
   | "unknown";
 
 export interface FriendlyError {
@@ -15,56 +14,86 @@ export interface FriendlyError {
   message: string;
 }
 
-function namesOf(error: unknown): string[] {
-  const names: string[] = [];
-  let current: unknown = error;
-  // Dexie wraps the original DOMException in `inner`.
-  for (let depth = 0; current && depth < 4; depth++) {
-    if (typeof current === "object") {
-      const { name, inner } = current as { name?: unknown; inner?: unknown };
-      if (typeof name === "string") names.push(name);
-      current = inner;
-    } else break;
+/**
+ * A failed Supabase request. supabase-js *returns* errors as plain objects;
+ * `unwrap` in `@/lib/db/supabase` throws them as this class.
+ * `status` 0 means the request never reached the server.
+ */
+export class DatabaseError extends Error {
+  override name = "DatabaseError";
+  readonly code: string;
+  readonly status: number;
+
+  constructor({ message, code, status }: { message: string; code?: string | null; status: number }) {
+    super(message);
+    this.code = code ?? "";
+    this.status = status;
   }
-  return names;
+}
+
+/** Postgres/PostgREST codes meaning "you're not (or no longer) signed in". */
+const SIGNED_OUT_CODES = new Set([
+  "28000", // raised by private.require_user()
+  "PGRST301", // JWT invalid or expired
+  "PGRST303", // JWT claims invalid
+]);
+
+/** Errors our SQL functions raise on purpose; their messages are written for people. */
+const RAISED_BY_US = "P0001";
+
+const OFFLINE: FriendlyError = {
+  kind: "offline",
+  title: "Can't reach the server",
+  message: "Check your internet connection, then try again. Nothing you'd already saved has been lost.",
+};
+
+const SIGNED_OUT: FriendlyError = {
+  kind: "signed-out",
+  title: "You've been signed out",
+  message: "Your session has ended. Reload the page and sign in again to continue.",
+};
+
+function describeDatabaseError(error: DatabaseError): FriendlyError {
+  if (error.status === 0) return OFFLINE;
+  if (error.status === 401 || SIGNED_OUT_CODES.has(error.code)) return SIGNED_OUT;
+  if (error.code === RAISED_BY_US && error.message) {
+    return { kind: "validation", title: "That didn't work", message: error.message };
+  }
+  if (error.code.startsWith("23")) {
+    // integrity constraint (check, unique, not null…)
+    return {
+      kind: "validation",
+      title: "That didn't work",
+      message: "That change isn't allowed. Check what you entered and try again.",
+    };
+  }
+  return {
+    kind: "unknown",
+    title: "Something went wrong",
+    message: "The server couldn't complete that request. Please try again in a moment.",
+  };
 }
 
 export function describeError(error: unknown): FriendlyError {
-  const names = namesOf(error);
-  const has = (...candidates: string[]) => candidates.some((c) => names.includes(c));
+  if (error instanceof DatabaseError) return describeDatabaseError(error);
+
+  const isBrowser = typeof navigator !== "undefined";
+  // fetch() rejects with a TypeError when the network is down.
+  if ((isBrowser && navigator.onLine === false) || (error instanceof TypeError && /fetch|network/i.test(error.message))) {
+    return OFFLINE;
+  }
+
   const message = error instanceof Error ? error.message : "";
 
-  if (has("QuotaExceededError")) {
-    return {
-      kind: "storage-full",
-      title: "Your device is out of storage",
-      message: "Free up some space, then try again. Exporting a backup from Settings keeps your data safe meanwhile.",
-    };
-  }
-  if (has("VersionError", "UpgradeError", "DatabaseClosedError")) {
-    return {
-      kind: "updated-elsewhere",
-      title: "The app was updated in another tab",
-      message: "Reload this tab to continue. Nothing you saved has been lost.",
-    };
-  }
-  if (has("MissingAPIError", "OpenFailedError", "InvalidStateError", "SecurityError", "UnknownError")) {
-    return {
-      kind: "storage-unavailable",
-      title: "Your data can't be opened in this browser",
-      message:
-        "The browser is blocking local storage. This happens in some private windows or when site data is disabled. Open the app in a normal window, or allow site data, then reload.",
-    };
-  }
   // Errors we throw ourselves are already written for people.
-  const ours = error instanceof Error && (error.name === "Error" || error.name === "BackupError");
+  const ours = error instanceof Error && error.name === "Error";
   if (error instanceof RangeError || (ours && message)) {
     return { kind: "validation", title: "That didn't work", message };
   }
   return {
     kind: "unknown",
     title: "Something went wrong",
-    message: "Please try again. If it keeps happening, reload the page — your saved data is stored on this device.",
+    message: "Please try again. If it keeps happening, reload the page.",
   };
 }
 

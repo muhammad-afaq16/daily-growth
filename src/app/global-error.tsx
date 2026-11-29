@@ -17,7 +17,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
         <main className="flex max-w-sm flex-col items-center gap-3 text-center">
           <h1 className="type-section-title">Something went wrong</h1>
           <p className="text-muted-foreground">
-            The app couldn&apos;t start. Your saved data is stored on this device and hasn&apos;t been
+            The app couldn&apos;t start. Your saved data is stored in your account and hasn&apos;t been
             touched. Try again, or reload the page.
           </p>
           <div className="flex gap-2">

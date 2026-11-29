@@ -7,11 +7,12 @@
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  # Everything is served from this origin. 'unsafe-inline' is required for the
-  # pre-paint theme script and Next.js's inline page data in a static export.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  # Everything is served from this origin; data goes to Supabase (connect-src).
+  # 'unsafe-inline' is required for the pre-paint theme script and Next.js's
+  # inline page data in a static export.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
-# The service worker must always be re-checked so updates are found.
+# Retires the old offline service worker (public/sw.js); must always be re-checked.
 /sw.js
   Cache-Control: no-cache
 

@@ -1,28 +1,29 @@
 import type { AppSettings, DateKey } from "@/types";
 import { getLogicalDate, isWeekday } from "@/lib/dates";
-import { db } from "./index";
+import { queryClient } from "@/lib/data-cache";
+import { settingsFromRow, type SettingsRow } from "./rows";
 import { createDefaultSettings } from "./seed";
+import { supabase, unwrap, write } from "./supabase";
 
-/**
- * Never writes, so it is safe inside `useLiveQuery`. Fields added after a row
- * was stored fall back to their defaults.
- */
-export async function getSettings(): Promise<AppSettings> {
-  return { ...createDefaultSettings(0, null), ...(await db.settings.get("app")) };
+/** Cache key of the settings row (shared by `useLogicalToday`, Preferences and writes). */
+export const SETTINGS_KEY = ["settings"] as const;
+
+/** Reads the settings row from Supabase. Use `getSettings()` unless you need a fresh read. */
+export async function loadSettings(): Promise<AppSettings> {
+  const row = unwrap<SettingsRow>(await supabase().from("user_settings").select("*").maybeSingle());
+  // AuthGate creates the row on first sign-in; defaults only cover a row deleted meanwhile.
+  return row ? settingsFromRow(row) : createDefaultSettings(0, null);
+}
+
+/** The settings, from the cache when fresh (most writes need "today", so this avoids a request each time). */
+export function getSettings(): Promise<AppSettings> {
+  return queryClient.fetchQuery({ queryKey: SETTINGS_KEY, queryFn: loadSettings });
 }
 
 /** The current logical day according to the stored day-start hour. */
 export async function getLogicalToday(now: Date = new Date()): Promise<DateKey> {
   const { dayStartHour } = await getSettings();
   return getLogicalDate(now, dayStartHour);
-}
-
-/** Records that a backup was just exported. */
-export async function markExported(at: number = Date.now()): Promise<void> {
-  await db.transaction("rw", db.settings, async () => {
-    const current = await getSettings();
-    await db.settings.put({ ...current, lastExportedAt: at, updatedAt: at });
-  });
 }
 
 export type EditableSettings = Pick<AppSettings, "dayStartHour" | "weekStartsOn">;
@@ -37,14 +38,11 @@ export async function updateSettings(patch: Partial<EditableSettings>): Promise<
   ) {
     throw new RangeError("Day start hour must be a whole number from 0 to 23.");
   }
-  await db.transaction("rw", db.settings, async () => {
-    const now = Date.now();
-    const current = await getSettings();
-    await db.settings.put({
-      ...current,
-      ...patch,
-      createdAt: current.createdAt || now,
-      updatedAt: now,
-    });
+  const row: Partial<SettingsRow> = {};
+  if (patch.dayStartHour !== undefined) row.day_start_hour = patch.dayStartHour;
+  if (patch.weekStartsOn !== undefined) row.week_starts_on = patch.weekStartsOn;
+  // Upsert (keyed by user_id, which defaults to auth.uid()) so it also works if the row is missing.
+  await write(async () => {
+    unwrap(await supabase().from("user_settings").upsert(row, { onConflict: "user_id" }));
   });
 }

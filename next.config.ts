@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 /**
- * Local-first app: no server code, every page is prerendered and all data
- * lives in the browser (IndexedDB). `output: "export"` produces plain static
- * files in `out/` that any static host can serve.
+ * Static app: no server code, every page is prerendered, and all data is
+ * read and written from the browser to Supabase (protected by Row Level
+ * Security). `output: "export"` produces plain static files in `out/` that
+ * any static host can serve.
  *
  * Because there's no server, response headers (security, caching) are set
  * by the host — see `public/_headers` and the README.

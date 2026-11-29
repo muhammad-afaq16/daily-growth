@@ -1,8 +1,9 @@
 import type { Category, GoodAnswer, Question } from "@/types";
 import { selectActiveQuestions } from "@/lib/checklist";
-import { db } from "./index";
-import { daySnapshotTables, syncTodaySnapshot } from "./days";
-import { responseId } from "./responses";
+import { getCategories } from "./categories";
+import { questionFromRow, type QuestionRow } from "./rows";
+import { getLogicalToday } from "./settings";
+import { supabase, unwrap, unwrapList, write } from "./supabase";
 
 export const MAX_QUESTION_LENGTH = 200;
 
@@ -15,16 +16,24 @@ function validateText(text: string): string {
   return trimmed;
 }
 
+/**
+ * Non-deleted questions (active or not), by order. Soft-deleted ones are
+ * never needed by the UI: answers keep their own snapshot of the wording.
+ */
+export async function getLiveQuestions(): Promise<Question[]> {
+  const rows = unwrapList<QuestionRow>(
+    await supabase().from("questions").select("*").is("deleted_at", null).order("sort_order").order("id")
+  );
+  return rows.map(questionFromRow);
+}
+
 /** All categories plus every non-deleted question (active or not). */
 export async function getQuestionBank(): Promise<{
   categories: Category[];
   questions: Question[];
 }> {
-  const [categories, questions] = await Promise.all([
-    db.categories.orderBy("order").toArray(),
-    db.questions.orderBy("order").toArray(),
-  ]);
-  return { categories, questions: questions.filter((q) => q.deletedAt === null) };
+  const [categories, questions] = await Promise.all([getCategories(), getLiveQuestions()]);
+  return { categories, questions };
 }
 
 /** Non-archived categories and the questions asked on the checklist. */
@@ -32,36 +41,24 @@ export async function getActiveChecklist(): Promise<{
   categories: Category[];
   questions: Question[];
 }> {
-  const [categories, questions] = await Promise.all([
-    db.categories.orderBy("order").toArray(),
-    db.questions.toArray(),
+  const [categories, rows] = await Promise.all([
+    getCategories(),
+    supabase().from("questions").select("*").eq("active", true).is("deleted_at", null).then(unwrapList<QuestionRow>),
   ]);
   return {
     categories: categories.filter((c) => !c.archived),
-    questions: selectActiveQuestions(categories, questions),
+    // Same rule as the database's active_question_ids(): one definition of "asked".
+    questions: selectActiveQuestions(categories, rows.map(questionFromRow)),
   };
 }
 
-export async function addQuestion(categoryId: string, text: string): Promise<Question> {
+export function addQuestion(categoryId: string, text: string): Promise<Question> {
   const validText = validateText(text);
-  return db.transaction("rw", daySnapshotTables(), async () => {
-    if (!(await db.categories.get(categoryId))) throw new Error("Category not found.");
-    const siblings = await db.questions.where("categoryId").equals(categoryId).toArray();
-    const now = Date.now();
-    const question: Question = {
-      id: crypto.randomUUID(),
-      categoryId,
-      text: validText,
-      goodAnswer: "yes",
-      active: true,
-      order: Math.max(0, ...siblings.map((q) => q.order)) + 1,
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.questions.add(question);
-    await syncTodaySnapshot();
-    return question;
+  return write(async () => {
+    const row = unwrap<QuestionRow>(
+      await supabase().rpc("add_question", { p_today: await getLogicalToday(), p_category_id: categoryId, p_text: validText })
+    );
+    return questionFromRow(row!);
   });
 }
 
@@ -77,38 +74,25 @@ export interface QuestionPatch {
  * Moving to another category places the question at the end of it.
  */
 export async function updateQuestion(id: string, patch: QuestionPatch): Promise<void> {
-  const changes: Partial<Question> = { ...patch, updatedAt: Date.now() };
-  if (patch.text !== undefined) changes.text = validateText(patch.text);
-  await db.transaction("rw", daySnapshotTables(), async () => {
-    const question = await db.questions.get(id);
-    if (!question || question.deletedAt !== null) throw new Error("Question not found.");
-    if (patch.categoryId !== undefined && patch.categoryId !== question.categoryId) {
-      if (!(await db.categories.get(patch.categoryId))) throw new Error("Category not found.");
-      const siblings = await db.questions.where("categoryId").equals(patch.categoryId).toArray();
-      changes.order = Math.max(0, ...siblings.map((q) => q.order)) + 1;
-    }
-    await db.questions.update(id, changes);
-    await syncTodaySnapshot();
+  const text = patch.text === undefined ? null : validateText(patch.text);
+  await write(async () => {
+    unwrap(
+      await supabase().rpc("update_question", {
+        p_today: await getLogicalToday(),
+        p_id: id,
+        p_text: text,
+        p_good_answer: patch.goodAnswer ?? null,
+        p_active: patch.active ?? null,
+        p_category_id: patch.categoryId ?? null,
+      })
+    );
   });
 }
 
 /** Moves a question one place up (-1) or down (+1) within its category. */
 export async function moveQuestion(id: string, direction: -1 | 1): Promise<void> {
-  await db.transaction("rw", daySnapshotTables(), async () => {
-    const question = await db.questions.get(id);
-    if (!question) return;
-    const siblings = (await db.questions.where("categoryId").equals(question.categoryId).toArray())
-      .filter((q) => q.deletedAt === null)
-      .sort((a, b) => a.order - b.order);
-    const from = siblings.findIndex((q) => q.id === id);
-    const to = from + direction;
-    if (from === -1 || to < 0 || to >= siblings.length) return;
-    [siblings[from], siblings[to]] = [siblings[to], siblings[from]];
-    const now = Date.now();
-    await db.questions.bulkPut(
-      siblings.map((q, i) => (q.order === i + 1 ? q : { ...q, order: i + 1, updatedAt: now }))
-    );
-    await syncTodaySnapshot();
+  await write(async () => {
+    unwrap(await supabase().rpc("move_question", { p_today: await getLogicalToday(), p_id: id, p_direction: direction }));
   });
 }
 
@@ -118,23 +102,11 @@ export async function moveQuestion(id: string, direction: -1 | 1): Promise<void>
  *
  * Past days where it was expected but never answered drop it from their
  * expected set — otherwise those days could never reach 100%. Days where it
- * *was* answered keep it, so their history is unchanged.
+ * *was* answered keep it, so their history is unchanged. (Done atomically by
+ * the `delete_question` database function.)
  */
 export async function deleteQuestion(id: string): Promise<void> {
-  await db.transaction("rw", [db.responses, ...daySnapshotTables()], async () => {
-    const now = Date.now();
-    await db.questions.update(id, { deletedAt: now, active: false, updatedAt: now });
-
-    const affected = await db.days.filter((day) => day.questionIds.includes(id)).toArray();
-    for (const day of affected) {
-      const answered = await db.responses.get(responseId(day.date, id));
-      if (!answered) {
-        await db.days.update(day.date, {
-          questionIds: day.questionIds.filter((questionId) => questionId !== id),
-          updatedAt: now,
-        });
-      }
-    }
-    await syncTodaySnapshot();
+  await write(async () => {
+    unwrap(await supabase().rpc("delete_question", { p_today: await getLogicalToday(), p_id: id }));
   });
 }

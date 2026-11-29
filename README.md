@@ -1,26 +1,15 @@
 # My Daily Growth
 
-A private, local-first nightly checklist and journal for building discipline,
-character and consistency: Deen & Salah, haya, self-control, career, family,
-health and honesty.
+A private nightly checklist and journal for building discipline, character
+and consistency: Deen & Salah, haya, self-control, career, family, health and
+honesty. Sign in with email and password (Supabase Auth); your data is stored
+in your account in Supabase (PostgreSQL), so an internet connection is
+required.
 
 - **Daily checklist:** Yes / No / N/A for each question, grouped by category.
 - **Reflection:** 11 optional prompts, saved automatically as you write.
 - **Dashboard, History and Analytics:** progress and patterns calculated only
   from what you actually recorded.
-- **Installable and offline:** works as a home-screen app, even without a connection.
-
-## Privacy and your data
-
-There is no account, server or cloud sync. Everything is stored in your
-browser's IndexedDB on this device.
-
-- **Back up regularly:** Settings → Data & backup → *Export backup*. The JSON
-  file is the only way to move your data to another device or recover it.
-- **Protect from clearing:** browsers may delete site data when storage runs
-  low. Use *Protect my data* in Settings (installing the app makes browsers more
-  likely to grant this).
-- Importing a backup or erasing data always downloads a safety copy first.
 
 ## How the numbers work
 
@@ -36,26 +25,33 @@ question never rewrites past records.
 
 ## Development
 
-Requires Node.js 20+.
+Requires Node.js 22+ (supabase-js).
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000 (service worker disabled in dev)
-npm test           # Vitest: scoring, dates, database, migrations, backups, models
-npm run typecheck
-npm run lint
-npm run build      # static export → out/ (+ service worker)
-npm run preview    # serve out/ locally to test the installable/offline app
+npm run dev        # http://localhost:3000
+npm run typecheck  # tsc --noEmit
+npm run lint       # eslint
+npm run build      # static export in out/ (see Build steps)
+npm run preview    # serve out/ locally
 ```
 
-> **Windows:** run tests from PowerShell or cmd. Git Bash reports the drive
-> as lowercase `c:`, which makes Vitest load itself twice and fail.
+Copy `.env.example` to `.env` and fill in your Supabase project URL and
+publishable (anon) key, then restart/rebuild: the values are inlined at build
+time. Apply `supabase/migrations/*.sql` in the Supabase SQL editor, then run
+`supabase/tests/rls_test.sql` to confirm Row Level Security (every user can
+only read and change their own rows). On first sign-in the app creates the
+account's settings and starter question bank.
+
+There is no automated test suite; verify with typecheck, lint, build and manual
+checks in the running app.
 
 ### Tech
 
-Next.js 16 (App Router, static export) · React 19 · TypeScript (strict) ·
-Tailwind CSS 4 · Base UI primitives (shadcn-style components) · Dexie
-(IndexedDB) · Recharts (Analytics only) · date-fns · Vitest + fake-indexeddb.
+- Next.js 16.4 App Router, **static export** (`output: "export"` in [next.config.ts](next.config.ts)), React 19, TypeScript strict, path alias `@/*` → `src/*`.
+- Tailwind CSS 4 (tokens in [src/app/globals.css](src/app/globals.css)), Base UI primitives + shadcn-style components (`components.json`, style `base-nova`, lucide icons), `class-variance-authority`, `cn` from `@/lib/utils`.
+- Data: **Supabase (PostgreSQL)** via `@supabase/supabase-js` for authentication and all application data, read through an in-memory TanStack Query cache. Nothing is stored in the browser except the theme preference and the sign-in session.
+- Recharts (Analytics only), date-fns.
 
 ### Structure
 
@@ -66,12 +62,15 @@ src/
   components/     ui/ (design-system primitives), layout/ (shell, navigation)
   hooks/          shared React hooks (today's date, autosave, theme, …)
   lib/            pure logic: dates, scoring, errors, theme, autosave
-  lib/db/         Dexie schema + migrations, and the only code that touches the database
-scripts/          build steps (service worker, export fix), icon generator, preview server
+    auth/         Supabase auth actions and session store
+    supabase/     the single Supabase client + config validation
+    db/           Supabase data repositories (the only code that touches the database)
+supabase/         SQL migrations and the RLS test script
+scripts/          build steps, icon generator, preview server
 ```
 
 - `/design-system` is an internal page showing every design token and component.
-  It isn't linked from the app and is excluded from the offline cache.
+  It isn't linked from the app.
 - Design tokens (colours, type scale, spacing) live in `src/app/globals.css`.
 
 ### Build steps
@@ -82,16 +81,16 @@ scripts/          build steps (service worker, export fix), icon generator, prev
 2. `scripts/fix-export-segments.mjs`, a workaround for a Next.js 16.4 export
    quirk where link-prefetch files are written to a path the client doesn't
    request. Re-check this when upgrading Next.js.
-3. `scripts/build-sw.mjs`, which writes `out/sw.js` with every exported file
-   precached and a version derived from the file contents.
 
 App icons are generated from one SVG with `npm run icons`. The outputs are
 committed.
 
 ## Deploying
 
-`out/` is plain static files, so any static host works for free. HTTPS is
-required for installation and offline support (hosts provide it).
+`out/` is plain static files, so any static host works for free. Set the
+Supabase env values before building, and add the site URL (plus
+`/auth/callback` and `/auth/reset-password`) to Supabase Auth → URL
+Configuration.
 
 | Host | Notes |
 |---|---|

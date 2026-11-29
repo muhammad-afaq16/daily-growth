@@ -205,11 +205,11 @@ export default function DesignSystemFeature() {
           <Badge tone="outline">Archived</Badge>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          <Alert tone="info" title="Your data stays on this device">
-            Export a backup regularly from Settings.
+          <Alert tone="info" title="A new day starts at 4:00 AM">
+            Answers after midnight count for the previous night.
           </Alert>
-          <Alert tone="success" title="Backup imported">
-            76 questions and 12 days of answers restored.
+          <Alert tone="success" title="Checklist complete">
+            All 28 questions answered for today.
           </Alert>
           <Alert tone="warning" title="Checklist incomplete">
             6 questions are still unanswered for today.

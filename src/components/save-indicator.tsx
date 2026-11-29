@@ -12,7 +12,6 @@ export function SaveIndicator({
   status,
   savedAt,
   onRetry,
-  idleText = "Saves automatically",
 }: {
   status: SaveIndicatorStatus;
   savedAt?: number | null;

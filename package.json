@@ -4,22 +4,19 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/fix-export-segments.mjs && node scripts/build-sw.mjs",
+    "build": "next build && node scripts/fix-export-segments.mjs",
     "preview": "node scripts/serve-out.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@supabase/supabase-js": "^2.119.2",
+    "@tanstack/react-query": "^5.108.4",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "date-fns": "^4.4.0",
-    "dexie": "^4.4.7",
-    "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.81.0",
     "next": "16.4.6",
     "react": "19.3.0",
@@ -35,9 +32,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "fake-indexeddb": "^6.2.8",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
-    "vitest": "^4.1.12"
+    "typescript": "^5"
   }
 }

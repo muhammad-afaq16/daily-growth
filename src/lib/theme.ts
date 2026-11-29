@@ -1,9 +1,10 @@
 /**
  * Theme handling without a dependency.
  *
- * The preference lives in localStorage (not IndexedDB) because it must be
- * read synchronously by an inline <head> script before first paint;
- * otherwise the page would flash the wrong theme. It is a per-device setting.
+ * The preference lives in localStorage (it's a per-device display setting,
+ * not app data, so it isn't stored in Supabase) because it must be read
+ * synchronously by an inline <head> script before first paint; otherwise the
+ * page would flash the wrong theme.
  */
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";

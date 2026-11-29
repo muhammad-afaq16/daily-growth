@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
+import { clearData } from "@/lib/data-cache";
 import { describeAuthError } from "./errors";
 
 /**
@@ -25,7 +26,11 @@ let started = false;
 let signingOut = false;
 const listeners = new Set<() => void>();
 
+const userIdOf = (s: AuthState) => (s.status === "signed-in" ? s.user.id : null);
+
 function setState(next: AuthState) {
+  // Never let one account's cached data be shown to another (or after sign-out).
+  if (userIdOf(next) !== userIdOf(state) && state.status !== "loading") clearData();
   state = next;
   for (const listener of listeners) listener();
 }

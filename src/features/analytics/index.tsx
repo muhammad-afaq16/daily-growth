@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ChartNoAxesCombined } from "lucide-react";
+import { useData } from "@/hooks/use-data";
 import { useLogicalToday } from "@/hooks/use-logical-today";
 import { hasReflectionContent } from "@/lib/reflection-fields";
 import { getCategories } from "@/lib/db/categories";
@@ -34,37 +34,41 @@ export default function AnalyticsFeature() {
   const [kind, setKind] = useState<PeriodKind>("week");
   const [offset, setOffset] = useState(0);
 
-  const data = useLiveQuery(async () => {
-    if (!today) return null;
-    const [settings, firstRecordedDate, checklist, categories] = await Promise.all([
-      getSettings(),
-      getFirstRecordedDate(),
-      getActiveChecklist(),
-      getCategories(),
-    ]);
-    const period = getPeriod(kind, offset, today, settings.weekStartsOn, firstRecordedDate);
-    const queryRange = getQueryRange(period);
-    const [responses, dayRecords, reflections] = await Promise.all([
-      getResponsesInRange(queryRange),
-      getDayRecordsInRange(queryRange),
-      getReflectionsInRange(period.range),
-    ]);
-    return {
-      period,
-      firstRecordedDate,
-      model: buildAnalytics({
+  // The previous period stays on screen while the next one loads.
+  const data = useData(
+    ["analytics", today, kind, offset],
+    async () => {
+      const [settings, firstRecordedDate, checklist, categories] = await Promise.all([
+        getSettings(),
+        getFirstRecordedDate(),
+        getActiveChecklist(),
+        getCategories(),
+      ]);
+      const period = getPeriod(kind, offset, today!, settings.weekStartsOn, firstRecordedDate);
+      const queryRange = getQueryRange(period);
+      const [responses, dayRecords, reflections] = await Promise.all([
+        getResponsesInRange(queryRange),
+        getDayRecordsInRange(queryRange),
+        getReflectionsInRange(period.range),
+      ]);
+      return {
         period,
-        today,
-        weekStartsOn: settings.weekStartsOn,
         firstRecordedDate,
-        activeQuestionIds: checklist.questions.map((q) => q.id),
-        categoryOrder: categories.map((c) => c.id),
-        responses,
-        dayRecords,
-        reflectionDates: reflections.filter(hasReflectionContent).map((r) => r.date),
-      }),
-    };
-  }, [today, kind, offset]);
+        model: buildAnalytics({
+          period,
+          today: today!,
+          weekStartsOn: settings.weekStartsOn,
+          firstRecordedDate,
+          activeQuestionIds: checklist.questions.map((q) => q.id),
+          categoryOrder: categories.map((c) => c.id),
+          responses,
+          dayRecords,
+          reflectionDates: reflections.filter(hasReflectionContent).map((r) => r.date),
+        }),
+      };
+    },
+    { enabled: today !== null, keepPrevious: true }
+  );
 
   if (!data) return <AnalyticsSkeleton />;
 

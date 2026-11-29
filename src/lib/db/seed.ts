@@ -8,11 +8,9 @@ export function createDefaultSettings(
   questionBankVersion: number | null
 ): AppSettings {
   return {
-    key: "app",
     dayStartHour: DEFAULT_DAY_START_HOUR,
     weekStartsOn: 1, // Monday
     questionBankVersion,
-    lastExportedAt: null,
     createdAt: now,
     updatedAt: now,
   };

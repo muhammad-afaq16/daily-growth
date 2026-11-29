@@ -1,6 +1,8 @@
 import type { DailyResponse, DateKey } from "@/types";
 import { selectQuestionsForDate, type ChecklistForDate } from "@/lib/checklist";
-import { db } from "./index";
+import { getDayRecord } from "./days";
+import { getQuestionBank } from "./questions";
+import { getResponsesForDate } from "./responses";
 import { getLogicalToday } from "./settings";
 
 export interface ChecklistData extends ChecklistForDate {
@@ -9,14 +11,13 @@ export interface ChecklistData extends ChecklistForDate {
   responses: DailyResponse[];
 }
 
-/** Everything the checklist screen needs for one date (read-only; safe in liveQuery). */
+/** Everything the checklist screen needs for one date (read-only). */
 export async function getChecklistForDate(date: DateKey): Promise<ChecklistData> {
-  const [today, categories, questions, dayRecord, responses] = await Promise.all([
+  const [today, { categories, questions }, dayRecord, responses] = await Promise.all([
     getLogicalToday(),
-    db.categories.orderBy("order").toArray(),
-    db.questions.toArray(),
-    db.days.get(date),
-    db.responses.where("date").equals(date).toArray(),
+    getQuestionBank(), // deleted questions are never shown, so the live bank is enough
+    getDayRecord(date),
+    getResponsesForDate(date),
   ]);
   const isToday = date === today;
   return {
